@@ -10,6 +10,8 @@ import { execFile } from "child_process";
 const SHOPIFY_STORE = process.env.SHOPIFY_STORE; // woman-jwlry.myshopify.com
 const SHOPIFY_ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_API_KEY; // Admin API token
 const BASE_URL = process.env.BASE_URL; // https://shopify-novaposhta-api.onrender.com
+// Ручний спосіб оплати «… (plata by mono)»: ТТН створюємо лише після оплати
+const MONO_GATEWAY_RE = new RegExp(process.env.MONO_GATEWAY_MATCH || "mono", "i");
 
 // =======================
 // Local DB
@@ -1020,6 +1022,8 @@ export async function handleNovaPoshta(req, res) {
 
     const recipientPhone = normalizePhone(rawPhone);
     const cod = isCODPayment(paymentMethod);
+    const isMonoPrepay = MONO_GATEWAY_RE.test((order?.payment_gateway_names || []).join(" "));
+    const alreadyPaid = order?.financial_status === "paid" || order?._monoPaid === true;
     const locker = isParcelLocker(address1);
     const npPointNumber = extractNpPointNumber(address1);
 
@@ -1036,7 +1040,7 @@ export async function handleNovaPoshta(req, res) {
     // Try to create payment link (Monobank) always, щоб мати Payment Link у Shopify
     let paymentUrl = null;
     let monoInvoiceId = null;
-    if (process.env.MONO_MERCHANT_TOKEN) {
+    if (process.env.MONO_MERCHANT_TOKEN && !alreadyPaid) {
       try {
         const mono = await createMonoInvoice(order, baseUrl);
         monoInvoiceId = mono?.invoiceId || null;
@@ -1065,6 +1069,20 @@ export async function handleNovaPoshta(req, res) {
       } catch (e) {
         console.error("🚨 Monobank create invoice failed:", e?.response?.data || e?.message || e);
       }
+    }
+
+    // ========= RULE: MONO PREPAY, NOT PAID YET => TTN LATER =========
+    // ТТН і етикетку створить mono-webhook.js після успішної оплати (createTtnAfterPayment).
+    if (isMonoPrepay && !alreadyPaid) {
+      console.log(`⏸️ ${order?.name}: передоплата mono ще не надійшла — ТТН відкладено до оплати`);
+      return res.json({
+        ok: true,
+        deferred: true,
+        reason: "awaiting_mono_payment",
+        order_id: orderKey,
+        payment_link: paymentUrl || "—",
+        mono_invoice_id: monoInvoiceId || "—",
+      });
     }
 
     // ========= RULE: LOCKER + COD => NO TTN =========
@@ -1344,4 +1362,91 @@ export async function handleNovaPoshta(req, res) {
       np_errors: npErrors || [],
     });
   }
+}
+
+
+// =======================
+// Після оплати mono: створити ТТН (викликається з mono-webhook.js)
+// =======================
+async function shopifyGetOrderRest(orderId) {
+  const r = await axios.get(`https://${SHOPIFY_STORE}/admin/api/2024-10/orders/${orderId}.json`, {
+    headers: { "X-Shopify-Access-Token": SHOPIFY_ADMIN_TOKEN },
+    timeout: 20000,
+  });
+  return r.data?.order || null;
+}
+
+async function shopifyGetTtnNumber(orderId) {
+  const r = await axios.post(
+    `https://${SHOPIFY_STORE}/admin/api/2024-10/graphql.json`,
+    {
+      query: `query($id: ID!) { order(id: $id) { metafield(namespace: "custom", key: "ttn_number") { value } } }`,
+      variables: { id: `gid://shopify/Order/${orderId}` },
+    },
+    { headers: { "X-Shopify-Access-Token": SHOPIFY_ADMIN_TOKEN, "Content-Type": "application/json" }, timeout: 20000 }
+  );
+  return r.data?.data?.order?.metafield?.value || null;
+}
+
+const ttnInFlight = new Set();
+
+export async function createTtnAfterPayment(orderId) {
+  const key = String(orderId);
+  if (ttnInFlight.has(key)) return { skipped: "in_flight" };
+  ttnInFlight.add(key);
+  try {
+    const existing = await shopifyGetTtnNumber(key);
+    if (existing) {
+      console.log(`ℹ️ Замовлення ${key}: ТТН ${existing} вже є — не дублюю`);
+      return { skipped: "ttn_exists", ttn: existing };
+    }
+    const order = await shopifyGetOrderRest(key);
+    if (!order) throw new Error(`Замовлення ${key} не знайдено`);
+    if (order.cancelled_at) return { skipped: "cancelled" };
+    order._monoPaid = true;
+
+    // handleNovaPoshta працює з (req, res) — даємо йому мінімальні заглушки
+    let status = 200;
+    let result = null;
+    const host = String(BASE_URL || "").replace(/^https?:\/\//, "");
+    const fakeReq = { body: order, get: (h) => (String(h).toLowerCase() === "host" ? host : undefined) };
+    const fakeRes = {
+      headersSent: false,
+      status(c) { status = c; return this; },
+      json(o) { result = o; this.headersSent = true; return this; },
+      send(o) { result = o; this.headersSent = true; return this; },
+    };
+    await handleNovaPoshta(fakeReq, fakeRes);
+    if (status >= 400 || result?.ok === false) {
+      throw new Error(`ТТН не створено: ${JSON.stringify(result)}`.slice(0, 500));
+    }
+    console.log(`🚚 ${order.name}: оплачено → ТТН ${result?.ttn || "—"}`);
+    return result;
+  } catch (e) {
+    console.error(`🚨 ТТН після оплати для ${key} не створено:`, e?.response?.data || e?.message || e);
+    try {
+      await shopifyTagAndNote(key, "ttn_failed_after_mono", "Оплата mono пройшла, але ТТН автоматично не створилась — створіть вручну.");
+    } catch {}
+    return { ok: false, error: e?.message };
+  } finally {
+    ttnInFlight.delete(key);
+  }
+}
+
+// =======================
+// Новий інвойс mono, якщо старе посилання прострочене (викликається з mono-pay.js)
+// =======================
+export async function refreshMonoInvoice(orderId) {
+  const order = await shopifyGetOrderRest(orderId);
+  if (!order) return null;
+  const baseUrl = BASE_URL;
+  const mono = await createMonoInvoice(order, baseUrl);
+  if (!mono?.invoiceId || !mono?.pageUrl) return null;
+  saveMonoInvoice(mono.invoiceId, order, mono.pageUrl);
+  await shopifySetMetafields(order.id, [
+    { namespace: "custom", key: "payment_link", type: "url", value: mono.pageUrl },
+    { namespace: "custom", key: "mono_invoice_id", type: "single_line_text_field", value: String(mono.invoiceId) },
+  ]);
+  console.log(`🔁 ${order.name}: новий mono інвойс ${mono.invoiceId}`);
+  return mono.pageUrl;
 }

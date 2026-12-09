@@ -1,6 +1,7 @@
 import express from "express";
 import axios from "axios";
 import crypto from "crypto";
+import { createTtnAfterPayment } from "./np-handler.js";
 
 // =======================
 // Monobank invoice webhook → Shopify
@@ -152,7 +153,8 @@ async function processInvoice(invoiceId) {
     }
 
     if (order.displayFinancialStatus === "PAID") {
-      console.log(`ℹ️ ${order.name}: вже PAID, нічого не робимо`);
+      console.log(`ℹ️ ${order.name}: вже PAID — лише перевіряю, що ТТН є`);
+      createTtnAfterPayment(orderId); // нічого не зробить, якщо ТТН уже створена
       return { ok: true, already: true };
     }
 
@@ -168,6 +170,8 @@ async function processInvoice(invoiceId) {
     const updated = await markAsPaid(gid);
     await addTags(gid, ["mono_paid"]);
     console.log(`✅ ${order.name}: позначено ${updated?.displayFinancialStatus} (Mono ${invoiceId}, ${paidUah} UAH)`);
+    // ТТН + етикетка — у фоні, щоб відповісти Monobank швидко
+    createTtnAfterPayment(orderId);
     return { ok: true, paid: true };
   }
 

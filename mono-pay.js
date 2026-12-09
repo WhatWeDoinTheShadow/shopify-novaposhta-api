@@ -1,5 +1,6 @@
 import express from "express";
 import axios from "axios";
+import { refreshMonoInvoice } from "./np-handler.js";
 
 // =======================
 // Customer-facing Monobank payment routes
@@ -35,6 +36,8 @@ async function fetchOrderPaymentInfo(orderId) {
       statusPageUrl
       paymentGatewayNames
       metafield(namespace: "custom", key: "payment_link") { value }
+      monoInvoice: metafield(namespace: "custom", key: "mono_invoice_id") { value }
+      cancelledAt
     }
   }`;
 
@@ -55,6 +58,8 @@ async function fetchOrderPaymentInfo(orderId) {
     status: order.displayFinancialStatus,
     statusPageUrl: order.statusPageUrl,
     paymentLink: order.metafield?.value || null,
+    monoInvoiceId: order.monoInvoice?.value || null,
+    cancelled: Boolean(order.cancelledAt),
   };
 }
 
@@ -109,9 +114,27 @@ router.get("/pay/:orderId", async (req, res) => {
       return res.redirect(302, info.statusPageUrl || env().SHOP_PUBLIC_URL);
     }
 
+    if (info.cancelled) return res.status(410).send(errorPage(`Замовлення ${info.name} скасоване`));
+
     if (info.paymentLink) {
-      console.log(`💳 /pay ${info.name} → ${info.paymentLink}`);
-      return res.redirect(302, info.paymentLink);
+      // посилання з листа могли відкрити через добу+ — інвойс уже прострочений
+      let link = info.paymentLink;
+      if (info.monoInvoiceId && process.env.MONO_MERCHANT_TOKEN) {
+        try {
+          const st = await axios.get("https://api.monobank.ua/api/merchant/invoice/status", {
+            params: { invoiceId: info.monoInvoiceId },
+            headers: { "X-Token": process.env.MONO_MERCHANT_TOKEN },
+            timeout: 10000,
+          });
+          if (["expired", "failure", "reversed"].includes(st.data?.status)) {
+            link = (await refreshMonoInvoice(orderId)) || link;
+          }
+        } catch (e) {
+          console.warn("⚠️ /pay: статус інвойсу не отримано:", e?.response?.data || e?.message || e);
+        }
+      }
+      console.log(`💳 /pay ${info.name} → ${link}`);
+      return res.redirect(302, link);
     }
 
     if (attempt < 10) {
