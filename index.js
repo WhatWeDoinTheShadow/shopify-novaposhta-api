@@ -39,6 +39,9 @@ app.use(monoPayRouter);
 app.use(monoWebhookRouter);
 
 // ========================== HEALTHCHECK ==========================
+// легкий пінг для keep-alive (GitHub Actions .github/workflows/keepalive.yml)
+app.get("/healthz", (req, res) => res.status(200).send("ok"));
+
 app.get("/", (req, res) => {
   res.send(`
     <h2>🚚 Shopify → Nova Poshta + Monobank API</h2>

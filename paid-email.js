@@ -95,7 +95,7 @@ function buildEmail({ firstName, orderName, statusUrl }) {
 Або напишіть нам у Direct в Instagram:
 <a href="${esc(INSTAGRAM_URL)}" style="color:#1A1A1A;font-weight:600;text-decoration:none">@tobimozhna_jewelry</a>
 </td></tr>
-${statusUrl ? `<tr><td style="padding:24px 32px 0"><a href="${esc(statusUrl)}" style="display:inline-block;background:#1A1A1A;color:#FFFFFF;text-decoration:none;padding:18px 36px;font-size:12px;font-weight:600;letter-spacing:.22em;text-transform:uppercase">Переглянути замовлення</a></td></tr>` : ""}
+${statusUrl ? `<tr><td style="padding:24px 32px 0"><a href="${esc(statusUrl)}" style="display:inline-block;background:#1A1A1A;color:#FFFFFF;text-decoration:none;padding:20px 44px;font-size:13px;font-weight:400;letter-spacing:.2em;text-transform:uppercase;border:1px solid #1A1A1A">Переглянути замовлення</a></td></tr>` : ""}
 <tr><td style="padding:32px;font-size:12px;color:#888888;border-top:1px solid #E8E2D6">Тобі можна · <a href="${esc(SHOP_URL)}" style="color:#888">tobimozhna.com</a></td></tr>
 </table></td></tr></table></body></html>`;
 
