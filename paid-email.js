@@ -81,22 +81,22 @@ function buildEmail({ firstName, orderName, statusUrl }) {
     SHOP_URL,
   ].join("\n");
 
-  const html = `<!doctype html><html lang="uk"><body style="margin:0;padding:0;background:#f6f6f6">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f6f6;padding:24px 0">
+  const html = `<!doctype html><html lang="uk"><body style="margin:0;padding:0;background:#FAF8F5">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAF8F5;padding:24px 0">
 <tr><td align="center">
-<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#222">
-<tr><td style="padding:32px 32px 8px;font-size:20px;letter-spacing:.5px"><a href="${esc(SHOP_URL)}" style="color:#222;text-decoration:none">tobi mozhna</a></td></tr>
-<tr><td style="padding:16px 32px 0;font-size:22px;font-weight:600;line-height:1.3">${esc(hello)}</td></tr>
-<tr><td style="padding:16px 32px 0;font-size:15px;line-height:1.6;color:#444">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;font-family:'Commissioner','Helvetica Neue',Helvetica,Arial,sans-serif;color:#1A1A1A;border:1px solid #E8E2D6">
+<tr><td style="padding:32px 32px 8px;font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:28px"><a href="${esc(SHOP_URL)}" style="color:#1A1A1A;text-decoration:none">tobi mozhna</a></td></tr>
+<tr><td style="padding:16px 32px 0;font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:30px;font-weight:400;line-height:1.2;color:#1A1A1A">${esc(hello)}</td></tr>
+<tr><td style="padding:16px 32px 0;font-size:15px;line-height:1.6;color:#4A4A4A">
 Замовлення <b>${esc(orderName)}</b>. Відправимо протягом 1–2 днів.<br>
 За потреби зв'яжемося з вами, щоб уточнити деталі доставки.
 </td></tr>
-<tr><td style="padding:16px 32px 0;font-size:15px;line-height:1.6;color:#444">
+<tr><td style="padding:16px 32px 0;font-size:15px;line-height:1.6;color:#4A4A4A">
 Або напишіть нам у Direct в Instagram:
-<a href="${esc(INSTAGRAM_URL)}" style="color:#222;font-weight:600">@tobimozhna_jewelry</a>
+<a href="${esc(INSTAGRAM_URL)}" style="color:#1A1A1A;font-weight:600;text-decoration:none">@tobimozhna_jewelry</a>
 </td></tr>
-${statusUrl ? `<tr><td style="padding:24px 32px 0"><a href="${esc(statusUrl)}" style="display:inline-block;background:#222;color:#fff;text-decoration:none;padding:12px 22px;border-radius:6px;font-size:15px">Переглянути замовлення</a></td></tr>` : ""}
-<tr><td style="padding:32px;font-size:13px;color:#888">Тобі можна · <a href="${esc(SHOP_URL)}" style="color:#888">tobimozhna.com</a></td></tr>
+${statusUrl ? `<tr><td style="padding:24px 32px 0"><a href="${esc(statusUrl)}" style="display:inline-block;background:#1A1A1A;color:#FFFFFF;text-decoration:none;padding:18px 36px;font-size:12px;font-weight:600;letter-spacing:.22em;text-transform:uppercase">Переглянути замовлення</a></td></tr>` : ""}
+<tr><td style="padding:32px;font-size:12px;color:#888888;border-top:1px solid #E8E2D6">Тобі можна · <a href="${esc(SHOP_URL)}" style="color:#888">tobimozhna.com</a></td></tr>
 </table></td></tr></table></body></html>`;
 
   return { subject, text, html };
