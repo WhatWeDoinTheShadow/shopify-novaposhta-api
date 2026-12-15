@@ -1,4 +1,5 @@
 import express from "express";
+import axios from "axios";
 import dotenv from "dotenv";
 import path from "path";
 import fs from "fs";
@@ -28,8 +29,35 @@ app.use(
 const LABELS_DIR = path.resolve(__dirname, "./labels");
 if (!fs.existsSync(LABELS_DIR)) fs.mkdirSync(LABELS_DIR);
 
-// роздаємо PDF з етикетками
+// роздаємо PDF з етикетками.
+// Диск безкоштовного Render стирається при засинанні/деплої, тому якщо файлу вже немає —
+// заново завантажуємо етикетку з Нової пошти за номером ТТН з імені файлу і кешуємо.
 app.use("/labels", express.static(LABELS_DIR));
+app.get("/labels/label-:ttn.pdf", async (req, res) => {
+  const ttn = String(req.params.ttn || "").replace(/\D/g, "");
+  if (!/^\d{14}$/.test(ttn)) return res.status(400).send("Некоректний номер ТТН");
+  if (!process.env.NP_API_KEY) return res.status(500).send("NP_API_KEY не задано");
+  const npUrl = `https://my.novaposhta.ua/orders/printMarking100x100/orders[]/${ttn}/type/pdf/apiKey/${process.env.NP_API_KEY}/zebra`;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await axios.get(npUrl, {
+        responseType: "arraybuffer",
+        timeout: 30000,
+        headers: { Accept: "application/pdf" },
+      });
+      const buf = Buffer.from(r.data || []);
+      if (buf.slice(0, 4).toString("utf8") !== "%PDF") throw new Error("НП повернула не PDF");
+      try { fs.writeFileSync(path.join(LABELS_DIR, `label-${ttn}.pdf`), buf); } catch {}
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `inline; filename="label-${ttn}.pdf"`);
+      return res.send(buf);
+    } catch (e) {
+      console.warn(`⚠️ /labels ${ttn}: спроба ${attempt}/3 —`, e?.message || e);
+      await new Promise((r) => setTimeout(r, 700 * attempt));
+    }
+  }
+  return res.status(502).send("Не вдалося отримати етикетку з Нової пошти. Спробуйте ще раз за хвилину.");
+});
 
 // ========================== MONOBANK PAYMENT (customer-facing) ==========================
 // GET /pay/:orderId → redirect to Monobank payment page
