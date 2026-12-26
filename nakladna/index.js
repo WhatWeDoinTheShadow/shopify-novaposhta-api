@@ -105,6 +105,7 @@ function mapVariant(v) {
     id: v.id,
     inventoryItemId: v.inventoryItem.id,
     title: v.title === "Default Title" ? name : `${name}, ${v.title}`,
+    option: v.title === "Default Title" ? "" : v.title,
     sku: v.sku || "",
     price: Number(v.price),
     status: v.product.status,
@@ -251,6 +252,11 @@ router.get("/nakladna/app.webmanifest", (req, res) => {
   }));
 });
 router.use("/nakladna/icons", express.static(path.join(DIR, "icons"), { maxAge: "7d" }));
+
+router.get("/nakladna/match.js", (req, res) => {
+  res.setHeader("Cache-Control", "no-cache");
+  res.type("js").sendFile(path.join(DIR, "match.js"));
+});
 
 const api = express.Router();
 router.use("/nakladna/api", api);
