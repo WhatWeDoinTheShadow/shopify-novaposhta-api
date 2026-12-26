@@ -213,18 +213,22 @@ function cleanSettings(b) {
     city: str(b.city, 100, "Місто"),
     consignor: { intro: str(b.consignor?.intro, 1500, "Комітент — вступ"), details: str(b.consignor?.details, 1500, "Комітент — реквізити") },
     stores: b.stores.map((s) => {
+      // магазин можна зберегти й без реквізитів, але накладну на нього не створити (див. isReady)
+      const empty = String(s.discount ?? "").trim() === "";
       const discount = Number(s.discount);
-      if (!(discount >= 0 && discount < 100)) throw new UserError("Знижка має бути від 0 до 99%");
+      if (!empty && !(discount >= 0 && discount < 100)) throw new UserError("Знижка має бути від 0 до 99%");
       return {
         id: UUID.test(s.id) ? s.id : crypto.randomUUID(),
         name: str(s.name, 100, "Назва магазину"),
-        discount: Math.round(discount * 100) / 100,
-        intro: str(s.intro, 1500, "Комісіонер — вступ"),
-        details: str(s.details, 1500, "Комісіонер — реквізити"),
+        discount: empty ? null : Math.round(discount * 100) / 100,
+        intro: str(s.intro, 1500, "Комісіонер — вступ", false),
+        details: str(s.details, 1500, "Комісіонер — реквізити", false),
       };
     }),
   };
 }
+
+const isReady = (s) => Boolean(s.intro && s.details && s.discount !== null);
 
 // ========================== ROUTES ==========================
 const router = express.Router();
@@ -317,18 +321,44 @@ api.get("/variants", wrap(async (req) => {
   return items.filter((v) => v.status !== "ARCHIVED").sort((a, b) => a.title.localeCompare(b.title, "uk"));
 }));
 
+// ---------- нумерація накладних: 1, 2, 3… у порядку створення; скасовані свій номер зберігають ----------
+async function actsPage(after, first = 30) {
+  const r = await gql(
+    `query($after: String) { shop { metafields(namespace: "${NS}", first: ${first}, after: $after, reverse: true) { nodes { key value } pageInfo { hasNextPage endCursor } } } }`,
+    { after }
+  );
+  const m = r.shop.metafields;
+  return { acts: m.nodes.filter((n) => n.key.startsWith("act_")).map((n) => JSON.parse(n.value)), next: m.pageInfo.hasNextPage ? m.pageInfo.endCursor : null };
+}
+// накладні, створені до появи номерів, пронумеровуємо один раз
+async function numberOld() {
+  const all = [];
+  let after = null;
+  do { const p = await actsPage(after); all.push(...p.acts); after = p.next; } while (after);
+  all.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  let max = Math.max(0, ...all.map((a) => a.num || 0));
+  for (const a of all.filter((x) => !x.num)) {
+    await locked(a.id, async () => {
+      const fresh = await loadMeta(actKey(a.id));
+      if (fresh && !fresh.num) { fresh.num = ++max; await saveMeta(actKey(a.id), fresh); }
+    });
+  }
+  return max;
+}
+async function lastNumber() {
+  const { acts } = await actsPage(null);
+  return acts.every((a) => a.num) ? Math.max(0, ...acts.map((a) => a.num)) : numberOld();
+}
+
 const summary = (a) => {
   const c = calc(a);
-  return { id: a.id, status: a.status, date: a.date, createdAt: a.createdAt, store: a.store.name, qty: c.qty, netSum: c.netSum / 100, retailSum: c.retailSum / 100, items: a.items.map((i) => ({ title: i.title, qty: i.qty })) };
+  return { id: a.id, num: a.num, status: a.status, date: a.date, createdAt: a.createdAt, store: a.store.name, qty: c.qty, netSum: c.netSum / 100, retailSum: c.retailSum / 100, items: a.items.map((i) => ({ title: i.title, qty: i.qty })) };
 };
 
 api.get("/acts", wrap(async (req) => {
-  const r = await gql(
-    `query($after: String) { shop { metafields(namespace: "${NS}", first: 30, after: $after, reverse: true) { nodes { key value } pageInfo { hasNextPage endCursor } } } }`,
-    { after: req.query.after || null }
-  );
-  const m = r.shop.metafields;
-  return { acts: m.nodes.filter((n) => n.key.startsWith("act_")).map((n) => summary(JSON.parse(n.value))), next: m.pageInfo.hasNextPage ? m.pageInfo.endCursor : null };
+  let p = await actsPage(req.query.after || null);
+  if (p.acts.some((a) => !a.num)) { await locked("numbers", numberOld); p = await actsPage(req.query.after || null); }
+  return { acts: p.acts.map(summary), next: p.next };
 }));
 
 async function writeOff(act, isNew) {
@@ -358,6 +388,7 @@ api.post("/acts", wrap((req) => {
     const [settings, l] = await Promise.all([loadMeta("settings"), gql(`{ locations(first: 50) { nodes { id name } } }`)]);
     const store = settings?.stores.find((s) => s.id === b.storeId);
     if (!store) throw new UserError("Оберіть магазин");
+    if (!isReady(store)) throw new UserError(`Заповніть реквізити магазину «${store.name}»`);
     const location = l.locations.nodes.find((x) => x.id === b.locationId);
     if (!location) throw new UserError("Оберіть склад");
 
@@ -376,7 +407,7 @@ api.post("/acts", wrap((req) => {
       id: b.id, status: "pending", createdAt: new Date().toISOString(), date: b.date, city: settings.city, location,
       consignor: settings.consignor, store, discount: store.discount, items,
     };
-    await saveMeta(key, act); // спершу документ, потім списання: товар не зникне без сліду
+    await locked("numbers", async () => { act.num = (await lastNumber()) + 1; await saveMeta(key, act); }); // спершу документ, потім списання: товар не зникне без сліду
     return writeOff(act, true);
   });
 }));

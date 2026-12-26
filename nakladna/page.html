@@ -83,6 +83,15 @@ td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:middle;overfl
 .act{border-top:1px solid var(--line);padding:14px 0;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
 .act .grow{flex-basis:280px}
 .tag{font-size:13px;padding:2px 8px;border-radius:6px;background:var(--bad-soft);color:var(--bad)}
+.items{margin:4px 0 0;padding:0 0 0 26px;color:var(--mute);font-size:13px}
+.items li{padding:1px 0 1px 2px}.items li::marker{font-variant-numeric:tabular-nums}
+.no{display:inline-block;background:var(--acc-soft);color:var(--acc);font-weight:700;border-radius:6px;padding:1px 8px;margin-right:6px;font-variant-numeric:tabular-nums}
+.shop{border:1px solid var(--line);border-radius:12px;background:var(--card);margin:0 0 12px}
+.shop summary{display:flex;align-items:center;gap:10px;padding:14px 16px;min-height:52px;cursor:pointer;list-style:none;font-weight:600}
+.shop summary::-webkit-details-marker{display:none}
+.shop summary::after{content:"";margin-left:auto;width:8px;height:8px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg);flex:none}
+.shop[open] summary::after{transform:rotate(-135deg)}
+.shop .in{display:grid;gap:12px;padding:0 16px 16px}
 fieldset{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:16px;margin:0 0 16px;display:grid;gap:12px}
 legend{font-weight:600;padding:0 6px}
 .two{display:grid;grid-template-columns:3fr 1fr;gap:12px}
@@ -165,8 +174,10 @@ dialog::backdrop{background:rgb(28 21 8/.45)}
       <label>Вступ під заголовком<textarea name="intro" rows="3" required></textarea></label>
       <label>Реквізити для підпису<textarea name="details" rows="8" required></textarea></label>
     </fieldset>
+    <h2 style="margin-top:24px">Магазини, яким передаємо товар</h2>
     <div id="stores"></div>
-    <div class="btns"><button type="button" id="addStore">Додати магазин</button><button class="main">Зберегти реквізити</button><button type="button" id="imp">Завантажити з файлу</button><input type="file" id="impFile" accept=".json" hidden></div>
+    <button type="button" id="addStore">Додати магазин</button>
+    <div class="btns" style="margin-top:24px"><button class="main">Зберегти реквізити</button><button type="button" id="imp">Завантажити з файлу</button><input type="file" id="impFile" accept=".json" hidden></div>
   </form></section>
 </div>
 <dialog id="bulk" aria-labelledby="bulkT"><h2 id="bulkT">Додати списком</h2>
@@ -218,7 +229,8 @@ async function start(){
   if(!S)msg("Спершу заповніть реквізити: свої та магазину.",true);
   await loadVariants();
 }
-function fillStores(){const v=$("#store").value;$("#store").innerHTML=(S?.stores||[]).map(s=>`<option value="${s.id}">${esc(s.name)} (−${String(s.discount).replace(".",",")}%)</option>`).join("");if((S?.stores||[]).some(s=>s.id===v))$("#store").value=v}
+const ready=s=>!!(s.intro&&s.details&&s.discount!==null);
+function fillStores(){const v=$("#store").value;$("#store").innerHTML=(S?.stores||[]).map(s=>`<option value="${s.id}" ${ready(s)?"":"disabled"}>${esc(s.name)} ${ready(s)?`(−${String(s.discount).replace(".",",")}%)`:"(заповніть реквізити)"}</option>`).join("");if((S?.stores||[]).some(s=>s.id===v))$("#store").value=v}
 function tab(t){msg();$$("nav button").forEach(b=>b.dataset.tab===t?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));for(const x of["new","list","set"])$("#tab-"+x).hidden=x!==t;bar();if(t==="list")run(null,()=>loadActs(true))}
 $$("nav button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 
@@ -281,7 +293,7 @@ const disc=()=>S?.stores.find(s=>s.id===$("#store").value)?.discount??0;
 const lineErr=l=>!(Number.isInteger(l.qty)&&l.qty>0)?"Вкажіть кількість":l.v.tracked&&l.qty>(l.v.available??0)?`На складі лише ${l.v.available??0} шт.`:!(l.price>0)?"Вкажіть ціну":"";
 function renderLines(){
   $("#empty").hidden=lines.size>0;$("#lines").hidden=!lines.size;
-  $("#lines tbody").innerHTML=[...lines].map(([id,l])=>`<tr data-id="${esc(id)}"><td>${esc(l.v.title)}<br><small>${l.v.sku?esc(l.v.sku)+" · ":""}${l.v.tracked?"є "+(l.v.available??0)+" шт.":"облік вимкнено, не спишеться"}</small><div class="err"></div></td><td data-l="Кількість">${stepper(l.qty,'data-f="qty"')}</td><td data-l="Роздрібна, грн"><input inputmode="decimal" data-f="price" aria-label="Роздрібна ціна" value="${l.price?String(l.price).replace(".",","):""}"></td><td class="r num sum"></td><td><button class="x" title="Прибрати" aria-label="Прибрати ${esc(l.v.title)}">×</button></td></tr>`).join("");
+  $("#lines tbody").innerHTML=[...lines].map(([id,l],n)=>`<tr data-id="${esc(id)}"><td>${n+1}. ${esc(l.v.title)}<br><small>${l.v.sku?esc(l.v.sku)+" · ":""}${l.v.tracked?"є "+(l.v.available??0)+" шт.":"облік вимкнено, не спишеться"}</small><div class="err"></div></td><td data-l="Кількість">${stepper(l.qty,'data-f="qty"')}</td><td data-l="Роздрібна, грн"><input inputmode="decimal" data-f="price" aria-label="Роздрібна ціна" value="${l.price?String(l.price).replace(".",","):""}"></td><td class="r num sum"></td><td><button class="x" title="Прибрати" aria-label="Прибрати ${esc(l.v.title)}">×</button></td></tr>`).join("");
   totals();
 }
 function totals(){
@@ -290,7 +302,7 @@ function totals(){
     const rk=Math.round((l.price||0)*100),qty=l.qty||0;q+=qty;r+=rk*qty;n+=Math.round(rk*(100-d)/100)*qty;
     $(".sum",tr).textContent=money(rk*qty/100);$(".err",tr).textContent=e;const st=$(".step",tr);st.classList.toggle("bad",/склад|кільк/.test(e));$("[data-step='-1']",st).disabled=l.qty<=1;$("[data-step='1']",st).disabled=l.qty>=maxOf(l.v);$('[data-f=price]',tr).classList.toggle("bad",/ціну/.test(e))}
   $("#totals").innerHTML=lines.size?`<div class="total"><span>Кількість</span><span class="num">${q} шт.</span></div><div class="total"><span>За роздрібними цінами</span><span class="num">${money(r/100)} грн</span></div><div class="total big"><span>Для магазину, −${String(d).replace(".",",")}%</span><span class="num">${money(n/100)} грн</span></div>`:"";
-  $("#create").disabled=busy||!lines.size||bad||!S;badges();
+  $("#create").disabled=busy||!lines.size||bad||!S||!$("#store").value;badges();
   bar();$("#barText").innerHTML=`<b>${q} шт.</b> на ${money(n/100)} грн`;return{q,n};
 }
 let cartSeen=false;const bar=()=>$("#bar").hidden=!lines.size||cartSeen||$("#tab-new").hidden||$("#form").hidden;
@@ -312,7 +324,7 @@ $("#create").onclick=async()=>{
     const body={id:actId,date:$("#date").value,storeId:s.id,locationId:$("#loc").value,items:[...lines].map(([variantId,l])=>({variantId,qty:l.qty,price:l.price}))};
     const a=await json("POST","/acts",body);
     lines.clear();missing=[];showLeft();actId=crypto.randomUUID();$("#form").hidden=true;const d=$("#done");d.hidden=false;
-    d.innerHTML=`<h2>Накладну створено</h2><p>${esc(a.store)}, ${ua(a.date)}. ${a.qty} шт. на ${money(a.netSum)} грн. Товар списано зі складу.</p>${files(a.id,true)}<div class="btns" style="margin-top:20px"><button id="again">Створити ще одну</button><button class="link" id="undo">Скасувати й повернути товар</button></div>`;
+    d.innerHTML=`<h2>Накладну № ${a.num} створено</h2><p>${esc(a.store)}, ${ua(a.date)}. ${a.qty} шт. на ${money(a.netSum)} грн. Товар списано зі складу.</p>${files(a.id,true)}<div class="btns" style="margin-top:20px"><button id="again">Створити ще одну</button><button class="link" id="undo">Скасувати й повернути товар</button></div>`;
     d.scrollIntoView({block:"nearest"});
     $("#undo").onclick=()=>cancelAct(a,$("#undo"),()=>{d.innerHTML='<h2>Накладну скасовано</h2><p>Товар повернуто на склад.</p><div class="btns"><button id="again">Створити нову</button></div>';$("#again").onclick=()=>{d.hidden=true;$("#form").hidden=false};loadVariants()});
     $("#again").onclick=()=>{d.hidden=true;$("#form").hidden=false};loadVariants();
@@ -335,8 +347,8 @@ async function save(blob,n){
 }
 
 async function cancelAct(a,btn,done){
-  const list=a.items.map(i=>`• ${i.title}: ${i.qty} шт.`).join("\n");
-  if(!await ask(`Скасувати накладну для «${a.store}» від ${ua(a.date)}?\nНа склад Shopify повернеться:\n${list}`,"Скасувати й повернути товар"))return;
+  const list=a.items.map((i,n)=>`${n+1}. ${i.title}: ${i.qty} шт.`).join("\n");
+  if(!await ask(`Скасувати накладну № ${a.num} для «${a.store}» від ${ua(a.date)}?\nНа склад Shopify повернеться:\n${list}`,"Скасувати й повернути товар"))return;
   run(btn,async()=>{await json("POST",`/acts/${a.id}/cancel`);await done()});
 }
 const time=t=>new Date(t).toLocaleTimeString("uk-UA",{hour:"2-digit",minute:"2-digit"});
@@ -345,7 +357,7 @@ const TAG={pending:"Не завершено",cancelling:"Повернення н
 async function loadActs(reset){
   if(reset){$("#acts").innerHTML='<p class="mute">Завантажую…</p>';next=null}
   const r=await json("GET","/acts"+(next?"?after="+encodeURIComponent(next):""));if(reset)$("#acts").innerHTML="";next=r.next;$("#more").hidden=!next;
-  $("#acts").insertAdjacentHTML("beforeend",r.acts.map(a=>(acts.set(a.id,a),`<div class="act"><div class="grow"><b>${esc(a.store)}</b>, ${ua(a.date)} <small>створено о ${time(a.createdAt)}</small> ${TAG[a.status]?`<span class="tag">${TAG[a.status]}</span>`:""}<br><small>${a.items.map(i=>esc(i.title)+" × "+i.qty).join("<br>")}</small></div><div class="num r">${money(a.netSum)} грн<br><small>${a.qty} шт.</small></div>${a.status==="done"?files(a.id)+`<button class="link" data-do="cancel" data-id="${a.id}">Скасувати й повернути товар</button>`:a.status==="cancelled"?"":`<button data-do="retry" data-id="${a.id}">Завершити</button>${a.status==="pending"?`<button class="link" data-do="del" data-id="${a.id}">Видалити</button>`:""}`}</div>`)).join(""));
+  $("#acts").insertAdjacentHTML("beforeend",r.acts.map(a=>(acts.set(a.id,a),`<div class="act"><div class="grow"><span class="no">№ ${a.num}</span><b>${esc(a.store)}</b>, ${ua(a.date)} <small>створено о ${time(a.createdAt)}</small> ${TAG[a.status]?`<span class="tag">${TAG[a.status]}</span>`:""}<ol class="items">${a.items.map(i=>`<li>${esc(i.title)} × ${i.qty}</li>`).join("")}</ol></div><div class="num r">${money(a.netSum)} грн<br><small>${a.qty} шт.</small></div>${a.status==="done"?files(a.id)+`<button class="link" data-do="cancel" data-id="${a.id}">Скасувати й повернути товар</button>`:a.status==="cancelled"?"":`<button data-do="retry" data-id="${a.id}">Завершити</button>${a.status==="pending"?`<button class="link" data-do="del" data-id="${a.id}">Видалити</button>`:""}`}</div>`)).join(""));
   if(!$("#acts").innerHTML)$("#acts").innerHTML='<p class="mute">Тут з’являться створені накладні.</p>';
 }
 $("#more").onclick=e=>run(e.target,()=>loadActs());
@@ -354,13 +366,16 @@ $("#acts").onclick=async e=>{const b=e.target.closest("[data-do]");if(!b)return;
   if(w==="del"&&!await ask("Видалити незавершену накладну? Залишки це не змінить: якщо товар уже списався, поверніть його в Shopify вручну.","Видалити"))return;
   run(b,async()=>{w==="del"?await call("DELETE","/acts/"+id):await json("POST",`/acts/${id}/${w}`);await loadActs(true);loadVariants()})};
 
-function storeForm(s={}){const f=document.createElement("fieldset");f.dataset.id=s.id||"";f.innerHTML=`<legend>Комісіонер (магазин)</legend><div class="two"><label>Коротка назва, для списку й імені файлу<input name="name" required value="${esc(s.name)}"></label><label>Знижка, %<input name="discount" inputmode="decimal" required value="${esc(String(s.discount??35).replace(".",","))}"></label></div><label>Вступ під заголовком<textarea name="intro" rows="3" required>${esc(s.intro)}</textarea></label><label>Реквізити для підпису<textarea name="details" rows="8" required>${esc(s.details)}</textarea></label><div><button type="button" class="link">Прибрати магазин</button></div>`;$(".link",f).onclick=()=>f.remove();return f}
-function renderSettings(s){const f=$("#setForm");f.city.value=s?.city||"";$("[name=intro]",f).value=s?.consignor?.intro||"";$("[name=details]",f).value=s?.consignor?.details||"";$("#stores").replaceChildren(...(s?.stores?.length?s.stores:[{}]).map(storeForm))}
-$("#addStore").onclick=()=>$("#stores").append(storeForm());
+function storeForm(s={},open=false){const f=document.createElement("details");f.className="shop";f.dataset.id=s.id||"";f.open=open;
+  f.innerHTML=`<summary><span class="grow">${esc(s.name||"Новий магазин")}</span>${s.id&&!ready(s)?'<span class="tag">Заповніть реквізити</span>':""}</summary><div class="in"><div class="two"><label>Коротка назва, для списку й імені файлу<input name="name" required value="${esc(s.name)}"></label><label>Знижка, %<input name="discount" inputmode="decimal" value="${esc(String(s.discount??"").replace(".",","))}"></label></div><label>Вступ під заголовком<textarea name="intro" rows="4" placeholder="КОМІСІОНЕР: Фізична особа – підприємець (ПІБ), платник єдиного податку, номер запису в Єдиному державному реєстрі… від…, РНОКПП…">${esc(s.intro)}</textarea></label><label>Реквізити для підпису<textarea name="details" rows="8" placeholder="КОМІСІОНЕР:&#10;ФОП (ПІБ), РНОКПП…&#10;п/р… в…&#10;Адреса:…&#10;email:…, тел.:…&#10;М.П. _____________ (Прізвище І.Б.)">${esc(s.details)}</textarea></label><div><button type="button" class="link">Прибрати магазин</button></div></div>`;
+  $(".link",f).onclick=()=>f.remove();$("[name=name]",f).oninput=e=>$("summary .grow",f).textContent=e.target.value||"Новий магазин";
+  $("[name=name]",f).addEventListener("invalid",()=>{f.open=true});return f}
+function renderSettings(s){const f=$("#setForm");f.city.value=s?.city||"";$("[name=intro]",f).value=s?.consignor?.intro||"";$("[name=details]",f).value=s?.consignor?.details||"";$("#stores").replaceChildren(...(s?.stores?.length?s.stores:[{}]).map(x=>storeForm(x,!x.id||!ready(x))))}
+$("#addStore").onclick=()=>{const f=storeForm({},true);$("#stores").append(f);$("[name=name]",f).focus()};
 $("#imp").onclick=()=>$("#impFile").click();
 $("#impFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{renderSettings(JSON.parse(await f.text()));msg("Дані підставлено. Перевірте їх і натисніть «Зберегти реквізити».",true)}catch{msg("Не вдалося прочитати файл")}};
 $("#setForm").onsubmit=e=>{e.preventDefault();const f=e.target;run(e.submitter,async()=>{
-  S=await json("PUT","/settings",{city:f.city.value,consignor:{intro:$("[name=intro]",f).value,details:$("[name=details]",f).value},stores:$$("#stores fieldset").map(x=>({id:x.dataset.id,name:$("[name=name]",x).value,discount:$("[name=discount]",x).value.replace(",","."),intro:$("[name=intro]",x).value,details:$("[name=details]",x).value}))});
+  S=await json("PUT","/settings",{city:f.city.value,consignor:{intro:$("[name=intro]",f).value,details:$("[name=details]",f).value},stores:$$("#stores .shop").map(x=>({id:x.dataset.id,name:$("[name=name]",x).value,discount:$("[name=discount]",x).value.replace(",","."),intro:$("[name=intro]",x).value,details:$("[name=details]",x).value}))});
   renderSettings(S);fillStores();totals();msg("Реквізити збережено.",true)})};
 // додаток на телефоні може годинами висіти у фоні — після повернення оновлюємо залишки
 let hiddenAt=0;document.addEventListener("visibilitychange",()=>{if(document.hidden)hiddenAt=Date.now();else if(hiddenAt&&Date.now()-hiddenAt>12e4&&!busy&&S&&!$("#app").hidden)loadVariants()});

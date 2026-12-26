@@ -26,7 +26,7 @@ export function calc(act) {
 
 export function fileName(act, ext) {
   const store = act.store.name.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "") || "магазин";
-  return `Накладна_Тобі_Можна_${store}_${dateShort(act.date)}.${ext}`;
+  return `Накладна_${act.num ? `${act.num}_` : ""}Тобі_Можна_${store}_${dateShort(act.date)}.${ext}`;
 }
 
 const HEAD = ["№", "Артикул", "Найменування Товару", "Кількість шт."];
