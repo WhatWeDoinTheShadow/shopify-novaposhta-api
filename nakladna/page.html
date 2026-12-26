@@ -108,6 +108,10 @@ dialog{border:0;border-radius:14px;padding:22px;max-width:440px;width:calc(100% 
 .miss{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:8px}
 .miss .pick{display:grid;grid-template-columns:minmax(0,1fr) 126px auto;gap:8px}
 @media(max-width:520px){.miss .pick{grid-template-columns:126px 1fr}.miss .pick select{grid-column:1/-1}}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:6px 14px;display:flex;align-items:center;gap:7px}
+.chips button:hover{background:var(--acc-soft)}
+.qrow{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px}.qrow .step{width:126px;color:var(--ink)}
 dialog::backdrop{background:rgb(28 21 8/.45)}
 #login{max-width:340px;margin:12vh auto;display:grid;gap:14px}
 @media(max-width:820px){.cols,.row{grid-template-columns:minmax(0,1fr)}
@@ -274,7 +278,7 @@ function showLeft(){$("#left").hidden=!missing.length;$("#leftT").textContent="�
 $("#leftDrop").onclick=()=>{missing=[];showLeft()};
 $("#leftShow").onclick=()=>{showMissing("");$("#bulk").showModal()};
 const addLine=(v,qty)=>{const l=lines.get(v.id);l?l.qty+=qty:lines.set(v.id,{v,qty,price:v.price})};
-$("#bulkOpen").onclick=()=>{if(!variants.length)return;$("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkFix").hidden=true;$("#bulkErr").textContent="";say();$("#bulk").showModal()};
+$("#bulkOpen").onclick=()=>{if(!variants.length)return;$("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkFix").hidden=true;$("#bulkClose").textContent="Закрити";$("#bulkErr").textContent="";say();$("#bulk").showModal()};
 $("#bulkClose").onclick=()=>$("#bulk").close();
 // недодані рядки повертаємо в поле: виправити, дописати або надиктувати ще раз
 $("#bulkFix").onclick=()=>{$("#bulkText").value=missing.map(m=>/шт/i.test(m.text)||m.qty===1?m.text:m.text+" - "+m.qty+" шт").join("\n");missing=[];showLeft();
@@ -326,17 +330,23 @@ $("#bulkAdd").onclick=()=>{
   showLeft();showMissing(sum);
 };
 function showMissing(sum){
-  $("#bulkIn").hidden=true;$("#bulkAdd").hidden=true;$("#bulkFix").hidden=false;const o=$("#bulkOut");o.hidden=false;
+  $("#bulkIn").hidden=true;$("#bulkAdd").hidden=true;$("#bulkFix").hidden=false;$("#bulkClose").textContent="Закрити";const o=$("#bulkOut");o.hidden=false;
   o.innerHTML=`<p style="margin-top:0">${sum?`<b>${sum}</b><br>`:""}<span class="err" style="font-size:15px">Не додано рядків: ${missing.length}. Оберіть для них товар:</span></p>`+missing.map((r,i)=>{
-    const live=r.options.filter(v=>!v.tracked||v.available>0),why=!r.options.length?"Не знайдено такого товару. Натисніть «Виправити текст» і спробуйте інакше":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):r.doubt?live.length>1?"Точного збігу немає. Найбільш схожі:":"Не впевнений, що це саме він. Перевірте товар і кількість":"Точного збігу немає або підходить кілька товарів, оберіть потрібний";
-    return`<div class="miss" data-i="${r.id??=crypto.randomUUID()}"><div class="grow"><b>${esc(r.text)}</b><br><small>${esc(why)}</small></div>${live.length?`<div class="pick"><select aria-label="Товар"><option value="">Оберіть товар</option>${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div>`:""}</div>`}).join("");
+    const live=r.options.filter(v=>!v.tracked||v.available>0),base=v=>v.option?v.title.slice(0,-v.option.length).replace(/,\s*$/,""):v.title;
+    // один товар у різних варіантах — показуємо самі варіанти кнопками: натиснув і додано
+    const one=live.length&&live.length<=24&&live.every(v=>v.option&&base(v)===base(live[0])),size=one&&live.every(v=>/^[\d.]+$/.test(v.option));
+    if(one)live.sort((x,y)=>x.option.localeCompare(y.option,"uk",{numeric:true}));
+    const why=!r.options.length?"Не знайдено такого товару. Натисніть «Виправити текст» і спробуйте інакше":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):one?`${base(live[0])}. ${r.doubt?"Точного збігу немає, оберіть":"Оберіть"} ${size?"розмір":"варіант"}:`:r.doubt?(live.length>1?"Точного збігу немає. Найбільш схожі:":"Не впевнений, що це саме він. Перевірте товар і кількість"):"Підходить кілька товарів, оберіть потрібний";
+    return`<div class="miss" data-i="${r.id??=crypto.randomUUID()}"><div class="grow"><b>${esc(r.text)}</b><br><small>${esc(why)}</small></div>${!live.length?"":one?`<div class="pick1"><div class="qrow"><span>Кількість</span>${stepper(r.qty)}</div><div class="chips" style="margin-top:10px">${live.map(v=>`<button type="button" data-v="${esc(v.id)}">${esc(v.option)} <small>${v.tracked?"є "+v.available:stockText(v)}</small></button>`).join("")}</div></div>`:`<div class="pick"><select aria-label="Товар">${live.length>1?'<option value="">Оберіть товар</option>':""}${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div>`}</div>`}).join("");
   $("#bulk").scrollTop=0;
 }
 $("#bulkOut").onclick=e=>{const st=e.target.closest("[data-step]");
-  if(st){const i=$("input",st.parentNode),v=variants.find(x=>x.id===$("select",st.closest(".miss")).value);i.value=stepTo(Number(i.value),+st.dataset.step,v?maxOf(v):999);return}
-  const b=e.target.closest("[data-add]");if(!b)return;const m=b.closest(".miss"),v=variants.find(x=>x.id===$("select",m).value),q=Number($("input",m).value);
+  if(st){const i=$("input",st.parentNode),v=variants.find(x=>x.id===$("select",st.closest(".miss"))?.value);i.value=stepTo(Number(i.value),+st.dataset.step,v?maxOf(v):999);return}
+  const b=e.target.closest("[data-add],[data-v]");if(!b)return;const m=b.closest(".miss"),v=variants.find(x=>x.id===(b.dataset.v||$("select",m).value)),q=Number($("input",m).value);
   if(!v)return $("select",m).focus();if(!(Number.isInteger(q)&&q>0))return $("input",m).focus();
-  addLine(v,q);missing=missing.filter(x=>x.id!==m.dataset.i);showLeft();renderLines();$(".pick",m).remove();$("small",m).textContent=`Додано: ${v.title}, ${q} шт.`};
+  addLine(v,q);missing=missing.filter(x=>x.id!==m.dataset.i);showLeft();renderLines();$(".pick,.pick1",m).remove();$("small",m).textContent=`✓ Додано: ${v.title}, ${q} шт.`+(v.tracked&&lines.get(v.id).qty>v.available?` Увага, на складі лише ${v.available}.`:"");
+  if(missing.length)$("#bulkOut .err").textContent=`Не додано рядків: ${missing.length}. Оберіть для них товар:`;
+  if(!missing.length){$("#bulkFix").hidden=true;$("#bulkOut .err").textContent="Усе додано.";$("#bulkOut .err").style.color="var(--acc)";$("#bulkClose").textContent="Готово";$("#bulkClose").focus()}};
 
 const disc=()=>S?.stores.find(s=>s.id===$("#store").value)?.discount??0;
 const lineErr=l=>!(Number.isInteger(l.qty)&&l.qty>0)?"Вкажіть кількість":l.v.tracked&&l.qty>(l.v.available??0)?`На складі лише ${l.v.available??0} шт.`:!(l.price>0)?"Вкажіть ціну":"";
