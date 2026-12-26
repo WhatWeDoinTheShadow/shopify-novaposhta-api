@@ -252,7 +252,7 @@ router.get("/nakladna/app.webmanifest", (req, res) => {
     id: "/nakladna", name: "Накладні · Тобі можна", short_name: "Накладні", lang: "uk",
     start_url: "/nakladna", scope: "/nakladna", display: "standalone",
     background_color: "#faf8f5", theme_color: "#faf8f5",
-    icons: [192, 512].map((n) => ({ src: `/nakladna/icons/icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png", purpose: "any maskable" })),
+    icons: [192, 512].map((n) => ({ src: `/nakladna/icons/tm-${n}.png`, sizes: `${n}x${n}`, type: "image/png", purpose: "any maskable" })),
   }));
 });
 router.use("/nakladna/icons", express.static(path.join(DIR, "icons"), { maxAge: "7d" }));
@@ -337,7 +337,7 @@ async function numberOld() {
   do { const p = await actsPage(after); all.push(...p.acts); after = p.next; } while (after);
   all.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   let max = Math.max(0, ...all.map((a) => a.num || 0));
-  for (const a of all.filter((x) => !x.num)) {
+  for (const a of all.filter((x) => !x.num && !x.archived)) {
     await locked(a.id, async () => {
       const fresh = await loadMeta(actKey(a.id));
       if (fresh && !fresh.num) { fresh.num = ++max; await saveMeta(actKey(a.id), fresh); }
@@ -346,8 +346,15 @@ async function numberOld() {
   return max;
 }
 async function lastNumber() {
-  const { acts } = await actsPage(null);
-  return acts.every((a) => a.num) ? Math.max(0, ...acts.map((a) => a.num)) : numberOld();
+  let after = null;
+  do {
+    const { acts, next } = await actsPage(after);
+    if (acts.some((a) => !a.num && !a.archived)) return numberOld();
+    const nums = acts.map((a) => a.num).filter(Boolean);
+    if (nums.length) return Math.max(...nums);
+    after = next;
+  } while (after);
+  return 0;
 }
 
 const summary = (a) => {
@@ -357,8 +364,10 @@ const summary = (a) => {
 
 api.get("/acts", wrap(async (req) => {
   let p = await actsPage(req.query.after || null);
-  if (p.acts.some((a) => !a.num)) { await locked("numbers", numberOld); p = await actsPage(req.query.after || null); }
-  return { acts: p.acts.map(summary), next: p.next };
+  if (p.acts.some((a) => !a.num && !a.archived)) { await locked("numbers", numberOld); p = await actsPage(req.query.after || null); }
+  const shown = p.acts.filter((a) => !a.archived);
+  while (!shown.length && p.next) { p = await actsPage(p.next); shown.push(...p.acts.filter((a) => !a.archived)); }
+  return { acts: shown.map(summary), next: p.next };
 }));
 
 async function writeOff(act, isNew) {
@@ -444,6 +453,31 @@ api.post("/acts/:id/cancel", wrap((req) => locked(req.params.id, async () => {
   act.cancelKey = crypto.randomUUID();
   await saveMeta(actKey(act.id), act);
   return giveBack(act, true);
+})));
+
+// скасовану накладну ховаємо з історії; запис лишається в метаполях, тож його можна повернути (archived: false)
+api.post("/acts/:id/archive", wrap((req) => locked(req.params.id, async () => {
+  const act = await loadAct(req.params.id);
+  if (act.status !== "cancelled") throw new UserError("Прибрати з історії можна лише скасовану накладну", 409);
+  act.archived = true;
+  await saveMeta(actKey(act.id), act);
+})));
+
+// почати нумерацію з 1, коли прибрали пробні накладні: лише якщо всі прибрані створені раніше за чинні
+api.post("/renumber", wrap(() => locked("numbers", async () => {
+  const all = [];
+  let after = null;
+  do { const p = await actsPage(after); all.push(...p.acts); after = p.next; } while (after);
+  all.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const first = all.findIndex((a) => !a.archived);
+  if (first < 0 || all.slice(first).some((a) => a.archived)) throw new UserError("Перенумерувати не можна: серед чинних накладних є прибрані", 409);
+  for (const [i, a] of all.entries()) {
+    await locked(a.id, async () => {
+      const f = await loadAct(a.id);
+      if (f.archived) { f.oldNum ??= f.num; f.num = null; } else { f.oldNum ??= f.num; f.num = i - first + 1; }
+      await saveMeta(actKey(a.id), f);
+    });
+  }
 })));
 
 // видаляє лише незавершений документ, залишків не чіпає

@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex">
 <title>Накладні · Тобі можна</title>
 <link rel="manifest" href="/nakladna/app.webmanifest">
-<link rel="apple-touch-icon" href="/nakladna/icons/icon-180.png">
-<link rel="icon" type="image/png" href="/nakladna/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/nakladna/icons/tm-180.png">
+<link rel="icon" type="image/png" href="/nakladna/icons/tm-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Накладні">
 <meta name="theme-color" content="#faf8f5">
@@ -18,7 +18,7 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:1180px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 120px max(20px,env(safe-area-inset-left))}
-header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:20px}
+header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;margin-bottom:20px}
 h1{font-size:22px;margin:0}
 h2{font-size:16px;margin:0 0 12px}
 nav{display:flex;gap:20px}
@@ -85,6 +85,8 @@ td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:middle;overfl
 .tag{font-size:13px;padding:2px 8px;border-radius:6px;background:var(--bad-soft);color:var(--bad)}
 .items{margin:4px 0 0;padding:0 0 0 26px;color:var(--mute);font-size:13px}
 .items li{padding:1px 0 1px 2px}.items li::marker{font-variant-numeric:tabular-nums}
+.brand{display:flex;align-items:center;gap:12px}.brand h1{border-left:1px solid #bdb6a9;padding-left:12px;font-size:18px;font-weight:500;line-height:24px}
+.logo{display:block;height:auto}
 .no{display:inline-block;background:var(--acc-soft);color:var(--acc);font-weight:700;border-radius:6px;padding:1px 8px;margin-right:6px;font-variant-numeric:tabular-nums}
 .shop{border:1px solid var(--line);border-radius:12px;background:var(--card);margin:0 0 12px}
 .shop summary{display:flex;align-items:center;gap:10px;padding:14px 16px;min-height:52px;cursor:pointer;list-style:none;font-weight:600}
@@ -123,6 +125,7 @@ dialog::backdrop{background:rgb(28 21 8/.45)}
 <body>
 <main>
 <form id="login" class="card" hidden>
+  <img class="logo" src="/nakladna/icons/logo.svg" alt="Тобі можна" width="154" height="26">
   <h1>Накладні</h1>
   <input type="text" name="username" value="nakladna" autocomplete="username" hidden>
   <label>Пароль<input type="password" id="pw" autocomplete="current-password" required></label>
@@ -131,7 +134,7 @@ dialog::backdrop{background:rgb(28 21 8/.45)}
   <button class="main">Увійти</button>
 </form>
 <div id="app" hidden>
-  <header><h1>Накладні</h1>
+  <header><div class="brand"><img class="logo" src="/nakladna/icons/logo.svg" alt="Тобі можна" width="118" height="20"><h1>Накладні</h1></div>
     <nav><button data-tab="new">Нова накладна</button><button data-tab="list">Історія</button><button data-tab="set">Реквізити</button></nav>
     <button id="out">Вийти</button>
   </header>
@@ -357,7 +360,7 @@ const TAG={pending:"Не завершено",cancelling:"Повернення н
 async function loadActs(reset){
   if(reset){$("#acts").innerHTML='<p class="mute">Завантажую…</p>';next=null}
   const r=await json("GET","/acts"+(next?"?after="+encodeURIComponent(next):""));if(reset)$("#acts").innerHTML="";next=r.next;$("#more").hidden=!next;
-  $("#acts").insertAdjacentHTML("beforeend",r.acts.map(a=>(acts.set(a.id,a),`<div class="act"><div class="grow"><span class="no">№ ${a.num}</span><b>${esc(a.store)}</b>, ${ua(a.date)} <small>створено о ${time(a.createdAt)}</small> ${TAG[a.status]?`<span class="tag">${TAG[a.status]}</span>`:""}<ol class="items">${a.items.map(i=>`<li>${esc(i.title)} × ${i.qty}</li>`).join("")}</ol></div><div class="num r">${money(a.netSum)} грн<br><small>${a.qty} шт.</small></div>${a.status==="done"?files(a.id)+`<button class="link" data-do="cancel" data-id="${a.id}">Скасувати й повернути товар</button>`:a.status==="cancelled"?"":`<button data-do="retry" data-id="${a.id}">Завершити</button>${a.status==="pending"?`<button class="link" data-do="del" data-id="${a.id}">Видалити</button>`:""}`}</div>`)).join(""));
+  $("#acts").insertAdjacentHTML("beforeend",r.acts.map(a=>(acts.set(a.id,a),`<div class="act"><div class="grow"><span class="no">№ ${a.num}</span><b>${esc(a.store)}</b>, ${ua(a.date)} <small>створено о ${time(a.createdAt)}</small> ${TAG[a.status]?`<span class="tag">${TAG[a.status]}</span>`:""}<ol class="items">${a.items.map(i=>`<li>${esc(i.title)} × ${i.qty}</li>`).join("")}</ol></div><div class="num r">${money(a.netSum)} грн<br><small>${a.qty} шт.</small></div>${a.status==="done"?files(a.id)+`<button class="link" data-do="cancel" data-id="${a.id}">Скасувати й повернути товар</button>`:a.status==="cancelled"?`<button data-do="archive" data-id="${a.id}">Прибрати з історії</button>`:`<button data-do="retry" data-id="${a.id}">Завершити</button>${a.status==="pending"?`<button class="link" data-do="del" data-id="${a.id}">Видалити</button>`:""}`}</div>`)).join(""));
   if(!$("#acts").innerHTML)$("#acts").innerHTML='<p class="mute">Тут з’являться створені накладні.</p>';
 }
 $("#more").onclick=e=>run(e.target,()=>loadActs());
