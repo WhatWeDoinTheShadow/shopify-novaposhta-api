@@ -99,6 +99,12 @@ legend{font-weight:600;padding:0 6px}
 .two{display:grid;grid-template-columns:3fr 1fr;gap:12px}
 dialog{border:0;border-radius:14px;padding:22px;max-width:440px;width:calc(100% - 32px);color:var(--ink)}
 #bulk{max-width:620px;max-height:calc(100dvh - 32px);overflow:auto}
+#bulkTools button{flex:1 1 140px;min-height:46px;display:flex;align-items:center;justify-content:center;gap:9px}
+#mic i{width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none}
+#mic[aria-pressed=true]{border-color:var(--bad);background:var(--bad-soft);color:var(--bad);font-weight:600}
+#mic[aria-pressed=true] i{border-radius:2px;animation:rec 1.2s ease-in-out infinite}
+@keyframes rec{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){#mic i{animation:none!important}}
 .miss{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:8px}
 .miss .pick{display:grid;grid-template-columns:minmax(0,1fr) 126px auto;gap:8px}
 @media(max-width:520px){.miss .pick{grid-template-columns:126px 1fr}.miss .pick select{grid-column:1/-1}}
@@ -184,8 +190,10 @@ dialog::backdrop{background:rgb(28 21 8/.45)}
   </form></section>
 </div>
 <dialog id="bulk" aria-labelledby="bulkT"><h2 id="bulkT">Додати списком</h2>
-  <div id="bulkIn"><label for="bulkText" style="font-size:15px;color:var(--ink)">Вставте список: один товар у рядку. Можна артикул або назву з розміром, а в кінці кількість. Без кількості додається 1 шт.</label>
-  <textarea id="bulkText" rows="9" style="margin-top:10px" placeholder="20.2 - 2 шт&#10;Каблучка СИЛА 17&#10;Вістря срібло 15.5 x3"></textarea>
+  <div id="bulkIn"><label for="bulkText" style="font-size:15px;color:var(--ink)">Вставте, надиктуйте або напишіть список: артикул чи назва з розміром, у кінці кількість. Без кількості додається 1 шт.</label>
+  <div class="btns" id="bulkTools"><button type="button" id="paste">Вставити</button><button type="button" id="mic" aria-pressed="false"><i></i><span>Надиктувати</span></button></div>
+  <p id="micSt" class="mute" role="status" style="margin:8px 0 0" hidden></p>
+  <textarea id="bulkText" rows="8" style="margin-top:10px" placeholder="20.2 - 2 шт&#10;Каблучка СИЛА 17&#10;Вістря срібло 15.5 x3"></textarea>
   <div class="err" id="bulkErr" role="alert"></div></div>
   <div id="bulkOut" hidden></div>
   <div class="btns"><button class="main" id="bulkAdd">Додати в накладну</button><button id="bulkClose">Закрити</button></div></dialog>
@@ -266,9 +274,44 @@ function showLeft(){$("#left").hidden=!missing.length;$("#leftT").textContent="�
 $("#leftDrop").onclick=()=>{missing=[];showLeft()};
 $("#leftShow").onclick=()=>{showMissing("");$("#bulk").showModal()};
 const addLine=(v,qty)=>{const l=lines.get(v.id);l?l.qty+=qty:lines.set(v.id,{v,qty,price:v.price})};
-$("#bulkOpen").onclick=()=>{if(!variants.length)return;$("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkErr").textContent="";$("#bulk").showModal();$("#bulkText").focus()};
+$("#bulkOpen").onclick=()=>{if(!variants.length)return;$("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkErr").textContent="";say();$("#bulk").showModal()};
 $("#bulkClose").onclick=()=>$("#bulk").close();
+$("#bulk").addEventListener("close",()=>mic.stop());
+const say=(t="")=>{$("#micSt").hidden=!t;$("#micSt").textContent=t};
+$("#paste").onclick=async()=>{
+  mic.stop();const t=$("#bulkText");
+  try{const c=await navigator.clipboard.readText();if(!c.trim())return say("Буфер порожній. Спершу скопіюйте список.");
+    t.value=(t.value.trim()?t.value.trimEnd()+"\n":"")+c.trim()+"\n";t.scrollTop=t.scrollHeight;say()}
+  catch{t.focus();say("Браузер не дав прочитати буфер. Натисніть і утримуйте поле, а тоді оберіть «Вставити».")}
+};
+// ---------- диктування ----------
+const mic=(()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition,HINT="Кажіть, наприклад: «Каблучка Сила, розмір сімнадцять, дві штуки». Після кожного товару робіть коротку паузу.";
+  const KEYS="Тут браузер не вміє розпізнавати мову сам. Торкніться поля і натисніть мікрофон на клавіатурі: усе надиктоване розкладеться по товарах.";
+  let rec=null,on=false,tail="",quick=0,began=0,watch=0;
+  const btn=v=>{$("#mic").setAttribute("aria-pressed",v);$("#mic span").textContent=v?"Зупинити":"Надиктувати"};
+  const put=t=>{const a=$("#bulkText");a.value=addSpoken(a.value,t);a.scrollTop=a.scrollHeight};
+  function stop(t){if(tail){put(tail);tail=""}clearTimeout(watch);if(!on)return;on=false;btn(false);const r=rec;rec=null;try{r?.abort()}catch{}say(t||($("#bulkText").value.trim()?"Перевірте текст: його можна виправити. Потім натисніть «Додати в накладну».":""))}
+  const fallback=()=>{stop(KEYS);$("#bulkText").focus()};
+  function listen(){
+    const r=rec=new SR();r.lang="uk-UA";r.interimResults=true;r.continuous=!/Android/i.test(navigator.userAgent); // Android дублює фрази в безперервному режимі
+    began=Date.now();
+    r.onstart=()=>{clearTimeout(watch)};
+    r.onresult=e=>{if(r!==rec)return;tail="";for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal){put(x[0].transcript);quick=0}else tail+=x[0].transcript}say(tail?"Чую: "+tail:"Слухаю далі…")};
+    r.onerror=e=>{if(r!==rec||e.error==="no-speech"||e.error==="aborted")return;
+      if(e.error==="not-allowed")stop("Немає доступу до мікрофона. Дозвольте його для цього сайту в налаштуваннях браузера або скористайтеся мікрофоном на клавіатурі.");
+      else if(e.error==="network")stop("Розпізнавання мови потребує інтернету. Перевірте зв’язок і спробуйте ще раз.");
+      else if(e.error==="audio-capture")stop("Мікрофон не знайдено.");else fallback()};
+    // браузер сам зупиняється після тиші — продовжуємо, доки людина не натисне «Зупинити»
+    r.onend=()=>{if(r!==rec||!on)return;if(tail){put(tail);tail=""}if(Date.now()-began<700&&++quick>3)return fallback();listen()};
+    try{r.start()}catch{fallback()}
+  }
+  return{stop,toggle(){if(on)return stop();if(!SR)return fallback2();on=true;quick=0;btn(true);say(HINT);watch=setTimeout(fallback,6e4);listen()}};
+  function fallback2(){say(KEYS);$("#bulkText").focus()}
+})();
+$("#mic").onclick=()=>mic.toggle();
 $("#bulkAdd").onclick=()=>{
+  mic.stop();say();
   const rows=matchList($("#bulkText").value,variants);
   if(!rows.length)return void($("#bulkErr").textContent="Вставте хоча б один рядок із товаром.");
   let pos=new Set(),n=0;const miss=missing;
@@ -282,7 +325,7 @@ $("#bulkAdd").onclick=()=>{
 function showMissing(sum){
   $("#bulkIn").hidden=true;$("#bulkAdd").hidden=true;const o=$("#bulkOut");o.hidden=false;
   o.innerHTML=`<p style="margin-top:0">${sum?`<b>${sum}</b><br>`:""}<span class="err" style="font-size:15px">Не додано рядків: ${missing.length}. Оберіть для них товар:</span></p>`+missing.map((r,i)=>{
-    const live=r.options.filter(v=>!v.tracked||v.available>0),why=!r.options.length?"Не знайдено такого товару":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):r.doubt?"Такого розміру немає. Можливо, малося на увазі це?":"Точного збігу немає або підходить кілька товарів, оберіть потрібний";
+    const live=r.options.filter(v=>!v.tracked||v.available>0),why=!r.options.length?"Не знайдено такого товару":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):r.doubt?"Не впевнений, що це саме він. Перевірте товар і кількість":"Точного збігу немає або підходить кілька товарів, оберіть потрібний";
     return`<div class="miss" data-i="${r.id??=crypto.randomUUID()}"><div class="grow"><b>${esc(r.text)}</b><br><small>${esc(why)}</small></div>${live.length?`<div class="pick"><select aria-label="Товар"><option value="">Оберіть товар</option>${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div>`:""}</div>`}).join("");
   $("#bulk").scrollTop=0;
 }

@@ -93,7 +93,15 @@
     const line = raw.replace(/[\t;]+/g, " ").replace(/^\s*(?:[-–—•*·]|\d{1,3}[.)])\s+/, "").trim();
     let m;
     // кількість указана явно: «2 шт», «x2», «2 x …»
-    if ((m = line.match(/^(.*?)[\s,:(–—-]*(?<![\d.,])(\d{1,3})\s*(?:шт|штук[аи]?|pcs)\.?\)?$/iu)) && m[1]) return { qty: +m[2], found: find(m[1], idx) };
+    if ((m = line.match(/^(.*?)[\s,:(–—-]*(?<![\d.,])(\d{1,3})\s*(?:шт|штук[аиу]?|pcs)\.?\)?$/iu)) && m[1]) {
+      const found = find(m[1], idx), q = +m[2];
+      // на слух «Сила двадцять дві штуки» — це й 22 шт., і розмір 20, 2 шт.: пропонуємо друге, але перепитуємо
+      if (found.length !== 1 && q > 20 && q < 25) {
+        const f = find(`${m[1]} 20`, idx);
+        if (f.length === 1) return { qty: q - 20, found: f, doubt: true };
+      }
+      return { qty: q, found };
+    }
     if ((m = line.match(/^(.*?)[\s,:(–—-]*[xх×*]\s*(\d{1,3})\)?$/iu)) && m[1]) return { qty: +m[2], found: find(m[1], idx) };
     if ((m = line.match(/^(\d{1,3})\s*(?:шт\.?|штук[аи]?|[xх×*])\s+(.+)$/iu))) return { qty: +m[1], found: find(m[2], idx) };
 
@@ -108,9 +116,83 @@
       const v = cut[0].v;
       return size && v.tracked && +m[2] > (v.available ?? 0) ? { qty: 1, found: cut, doubt: true } : { qty: +m[2], found: cut };
     }
+    // «дві каблучки Сила 17»
+    const lead = !whole.length && !cut.length && line.match(/^(\d{1,2})\s+(\p{L}.*)$/u);
+    if (lead) return { qty: +lead[1] || 1, found: find(lead[2], idx) };
     return whole.length ? { qty: 1, found: whole } : { qty: cut.length && !size ? +m[2] : 1, found: cut };
   }
   const qtyAfter = (cells, i) => cells.slice(i + 1).map(intCell).find(Boolean) || 1;
+
+  // ---------- надиктований текст ----------
+  const UNITS = { один: 1, одна: 1, одне: 1, одну: 1, два: 2, дві: 2, три: 3, чотири: 4, пять: 5, шість: 6, сім: 7, вісім: 8, девять: 9 };
+  const TEENS = { десять: 10, одинадцять: 11, дванадцять: 12, тринадцять: 13, чотирнадцять: 14, пятнадцять: 15, шістнадцять: 16, сімнадцять: 17, вісімнадцять: 18, девятнадцять: 19 };
+  const TENS = { двадцять: 20, тридцять: 30, сорок: 40, пятдесят: 50, шістдесят: 60, сімдесят: 70, вісімдесят: 80, девяносто: 90 };
+  const word = (w) => w.toLowerCase().replace(/[’'`ʼ]/g, "");
+  const has = (o, w) => Object.prototype.hasOwnProperty.call(o, w);
+
+  // «сімнадцять з половиною» -> 17.5, «двадцять крапка два» -> 20.2
+  function digits(text) {
+    const w = String(text).split(/(\s+)/);
+    const out = [];
+    for (let i = 0; i < w.length; i++) {
+      const [, core, tail] = w[i].match(/^(.*?)([.,;:!?]*)$/s);
+      const k = word(core);
+      if (has(TENS, k)) {
+        const n = !tail && w[i + 2] && w[i + 2].match(/^(.*?)([.,;:!?]*)$/s);
+        if (n && has(UNITS, word(n[1]))) { out.push(TENS[k] + UNITS[word(n[1])] + n[2]); i += 2; } else out.push(TENS[k] + tail);
+      } else out.push(has(TEENS, k) ? TEENS[k] + tail : has(UNITS, k) ? UNITS[k] + tail : w[i]);
+    }
+    return out.join("")
+      .replace(/(\d+),?\s+(?:з|із|і|й|та)?\s*(?:половиною|половина|пів)(?=$|[\s.,;])/giu, "$1.5")
+      .replace(/(\d+)\s+(?:крапка|точка|кома)\s+(\d+)/giu, "$1.$2")
+      .replace(/(?<![\d.,])(1[3-9]|2[0-4])\s+(?:і|й)\s+5(?![\d.,])/giu, "$1.5")
+      .replace(/(\d),(\d)/g, "$1.$2");
+  }
+
+  const TYPE = "(?:моно)?сереж(?:ка|ки|ок)|каблуч(?:ка|ки|ок|ку)|перс(?:тень|ні)|підвіс(?:ка|ки|ок|ку|и)?|каф(?:а|и|у)|браслет(?:и|ів)?|ланцюжок|ланцюжки|кольє|брошка";
+  const UNIT = "(?:штук[аиу]?|шт)\\.?";
+  // розбиває суцільний текст на товари: після «N штук» і перед назвою виробу, якщо попередній товар уже з числом
+  function spokenLines(text) {
+    const out = [];
+    for (const row of String(text).split(/\r?\n/)) {
+      const t = digits(row)
+        .replace(/[\s,.;]*(?<!\p{L})(?:далі|наступн(?:ий|а|е)(?: товар)?|новий рядок|з нового рядка)(?!\p{L})[\s,.;:]*/giu, "\n")
+        .replace(new RegExp(`((?<![\\d.])\\d{1,3}\\s*${UNIT})(?!\\p{L})[\\s,.;]+(?=[\\p{L}\\d])`, "giu"), "$1\n")
+        // «… 17 дві каблучки вістря»: число перед множиною належить наступному товару
+        .replace(new RegExp(`(\\d)[\\s,.;]+(\\d{1,2}\\s+(?:(?:моно)?сережки|каблучки|підвіски|підвіси|кафи|браслети|ланцюжки))(?!\\p{L})`, "giu"), "$1\n$2")
+        .replace(new RegExp(`(\\p{L}{3,}[^\\n]*?\\d)[\\s,.;]+(?=(?:${TYPE})(?!\\p{L}))`, "giu"), "$1\n");
+      // «2 шт» на початку («2 штуки Сила 17») — не окремий рядок
+      const parts = t.split("\n").map((x) => x.replace(/^[\s,.;:]+|[\s,;:]+$/g, "").replace(/(\d)\.$/, "$1")).filter(Boolean);
+      for (const [i, x] of parts.entries()) {
+        const lone = i > 0 && new RegExp(`^\\d{1,3}\\s*${UNIT}$`, "iu").test(parts[i - 1]) && !/\p{L}{3}/u.test(parts[i - 1].replace(new RegExp(UNIT, "iu"), ""));
+        if (lone && i === 1) out[out.length - 1] += " " + x; else out.push(x);
+      }
+    }
+    return out;
+  }
+  // дописує нову фразу до вже надиктованого: «дві штуки» після паузи — це кількість попереднього товару
+  globalThis.addSpoken = (before, phrase) => {
+    const rows = before.replace(/\s+$/, "").split("\n").filter((x) => x.trim());
+    for (const x of spokenLines(phrase)) {
+      const last = rows[rows.length - 1];
+      const qty = new RegExp(`^\\d{1,3}(?:\\s*${UNIT})?$`, "iu").test(x);
+      const more = /^(?:розмір|срібл|позолот|золот|з ланцюж|без ланцюж)/iu.test(x) || (/^\d/.test(x) && last && !/\d/.test(last));
+      if (last && !new RegExp(`\\d\\s*${UNIT}$`, "iu").test(last) && (qty || more)) rows[rows.length - 1] = `${last} ${x}`;
+      else rows.push(x);
+    }
+    return rows.join("\n") + (rows.length ? "\n" : "");
+  };
+
+  // рядок може містити кілька надиктованих товарів (мікрофон клавіатури не ставить переносів)
+  function resolve(l, idx) {
+    const raw = { text: l, r: parseLine(l, idx) };
+    if (/[\t;]/.test(l)) return [raw];
+    const parts = spokenLines(l).map((t) => ({ text: t, r: parseLine(t, idx) }));
+    if (parts.length > 1 && parts.every((x) => x.r.found.length)) return parts;
+    if (raw.r.found.length === 1 && !raw.r.doubt) return [raw];
+    if (parts.length > 1) return parts;
+    return parts.length && parts[0].r.found.length && (!raw.r.found.length || parts[0].r.found.length < raw.r.found.length) ? parts : [raw];
+  }
 
   // -> [{ text, qty, options: [variant…], doubt }]; додавати без питань можна, лише якщо options.length === 1 і !doubt
   globalThis.matchList = (text, variants) => {
@@ -118,8 +200,7 @@
     return String(text).split(/\r?\n/).map((l) => l.replace(/\u00a0/g, " ").replace(/[ ]+$/, "")).filter((l) => {
       const t = tokens(l);
       return t.length && t[0] !== "разом" && t[0] !== "всього" && !(t.includes("артикул") && t.some((w) => /^(наймен|назв|кільк)/.test(w))) && !/^[;\s]*разом/i.test(l);
-    }).map((l) => {
-      const r = parseLine(l, idx);
+    }).flatMap((l) => resolve(l, idx)).map(({ text: l, r }) => {
       return { text: l.trim().replace(/[\t;]+/g, " · "), qty: Math.min(QTY, Math.max(1, r.qty)), options: r.found.map((x) => x.v), doubt: Boolean(r.doubt) };
     });
   };
