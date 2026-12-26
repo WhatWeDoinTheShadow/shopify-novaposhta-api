@@ -112,10 +112,17 @@ dialog{border:0;border-radius:14px;padding:22px;max-width:440px;width:calc(100% 
 .chips button{min-height:44px;padding:6px 14px;display:flex;align-items:center;gap:7px}
 .chips button:hover{background:var(--acc-soft)}
 .pick1{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 14px;align-items:start}
-.pick1 .k{font-size:14px;color:var(--mute);line-height:1.3;min-height:44px;display:flex;align-items:center;max-width:150px}.pick1 .k.q{min-height:32px}
-.pick1 .step{width:100px;grid-template-columns:32px minmax(28px,1fr) 32px}.pick1 .step button,.pick1 .step input{height:30px;min-height:0;font-size:16px}
+.pick1 .k{font-size:14px;color:var(--mute);line-height:1.3;min-height:44px;display:flex;align-items:center;max-width:150px}.pick1 .k.q{min-height:28px}
+.pick1 .step{width:84px;grid-template-columns:27px minmax(26px,1fr) 27px}.pick1 .step button,.pick1 .step input{height:26px;min-height:0;font-size:15px}
+.pg{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:start}
+.pg>img,.pg>.noimg{width:72px;height:72px;border-radius:8px;object-fit:cover}
+.pg+.pg{margin-top:4px}.pg .in{display:grid;gap:8px}
+.sw{width:18px;height:18px;border-radius:50%;flex:none;display:inline-block;box-shadow:inset 0 0 0 1px rgb(28 21 8/.22)}
+.sw.gold{background:linear-gradient(135deg,#f9e7a6,#dcae45 48%,#a97a1c)}
+.sw.silver{background:linear-gradient(135deg,#fff,#c9ccd0 48%,#878c93)}
+.pick1 .k{gap:7px}
 .chips .st{color:var(--mute);font-size:14px}.chips .st b{color:var(--ink);font-weight:700}
-@media(max-width:520px){.pick1{grid-template-columns:max-content minmax(0,1fr);gap:6px 12px}.pick1 .k{min-height:0;max-width:none;margin-top:4px}.pick1 .k:not(.q),.pick1 .chips{grid-column:1/-1}.pick1 .k.q{min-height:36px;margin:0}.pick1 .step{width:116px;grid-template-columns:38px minmax(30px,1fr) 38px}.pick1 .step button,.pick1 .step input{height:34px}}
+@media(max-width:520px){.pick1{grid-template-columns:max-content minmax(0,1fr);gap:6px 12px}.pick1 .k{min-height:0;max-width:none;margin-top:4px}.pick1 .k:not(.q),.pick1 .chips{grid-column:1/-1}.pick1 .k.q{min-height:34px;margin:0}.pick1 .step{width:102px;grid-template-columns:34px minmax(28px,1fr) 34px}.pick1 .step button,.pick1 .step input{height:32px}.pg{grid-template-columns:56px minmax(0,1fr);gap:12px}.pg>img,.pg>.noimg{width:56px;height:56px}}
 dialog::backdrop{background:rgb(28 21 8/.45)}
 #login{max-width:340px;margin:12vh auto;display:grid;gap:14px}
 @media(max-width:820px){.cols,.row{grid-template-columns:minmax(0,1fr)}
@@ -333,30 +340,42 @@ $("#bulkAdd").onclick=()=>{
   if(!miss.length){$("#bulk").close();msg(sum+" Перевірте накладну перед списанням.",true);$("#cart").scrollIntoView({block:"start"});return}
   showLeft();showMissing(sum);
 };
-// підписуємо, що саме обирають: «Розмір», «Покриття» або «Позолота, розмір»
+// покриття показуємо кольором; словами воно лишається в підказці й для читача екрана
+const metal=t=>/^(?:по)?золот/i.test(t)?"gold":/^срібл/i.test(t)?"silver":"";
+const swatch=t=>`<span class="sw ${metal(t)}" role="img" aria-label="${esc(t)}" title="${esc(t)}"></span>`;
+// рядки кнопок: «Розмір», «Покриття» або кружечок покриття + «Розмір»
 function chipRows(live){
-  const num=/^\d+(?:\.\d+)?$/,rows=new Map();
-  for(const v of live){const p=v.option.split(" / "),last=p.at(-1);
-    const [k,t]=num.test(v.option)?["Розмір",v.option]:p.length===2&&num.test(last)?[(p[0]===p[0].toUpperCase()?p[0][0]+p[0].slice(1).toLowerCase():p[0])+", розмір",last]:p.length===1&&/^(срібл|позолот|золот|медичн)/i.test(p[0])?["Покриття",p[0]]:["Варіант",v.option];
+  const num=/^\d+(?:\.\d+)?$/,rows=new Map(),parts=v=>v.option.split(" / ");
+  // якщо два різні покриття дали б однаковий кружечок (срібло і срібло з родієм), лишаємо слова
+  const names=new Set(live.map(v=>parts(v)[0]).filter(metal)),color=t=>metal(t)&&[...names].filter(x=>metal(x)===metal(t)).length===1;
+  for(const v of live){const p=parts(v),last=p.at(-1);
+    const [k,t]=!v.option?["",""]:num.test(v.option)?["Розмір",v.option]:p.length===2&&num.test(last)?["|"+p[0],last]:p.length===1&&metal(p[0])?["Покриття",p[0]]:["Варіант",v.option];
     if(!rows.has(k))rows.set(k,[]);rows.get(k).push([v,t])}
-  return[...rows].map(([k,l])=>`<span class="k">${esc(k)}</span><div class="chips">${l.map(([v,t])=>`<button type="button" data-v="${esc(v.id)}" aria-label="${esc(v.option)}, ${stockText(v)}">${esc(t)} <span class="st">${v.tracked?`є <b>${v.available}</b>`:stockText(v)}</span></button>`).join("")}</div>`).join("");
+  const label=k=>k[0]!=="|"?esc(k):color(k.slice(1))?swatch(k.slice(1))+"Розмір":esc(k.slice(1))+", розмір";
+  return[...rows].map(([k,l])=>`${k?`<span class="k">${label(k)}</span>`:""}<div class="chips"${k?"":' style="grid-column:1/-1"'}>${l.map(([v,t])=>`<button type="button" data-v="${esc(v.id)}" title="${esc(v.option||v.title)}" aria-label="${esc(v.option||"Додати")}, ${stockText(v)}">${!t?"Додати":k==="Покриття"&&color(t)?swatch(t):esc(t)} <span class="st">${v.tracked?`є <b>${v.available}</b>`:stockText(v)}</span></button>`).join("")}</div>`).join("");
 }
+const thumb=v=>v.image?`<img src="${esc(v.image+(v.image.includes("?")?"&":"?")+"width=200")}" alt="">`:'<span class="noimg"></span>';
 function showMissing(sum){
   $("#bulkIn").hidden=true;$("#bulkAdd").hidden=true;$("#bulkFix").hidden=false;$("#bulkClose").textContent="Закрити";const o=$("#bulkOut");o.hidden=false;
   o.innerHTML=`<p style="margin-top:0">${sum?`<b>${sum}</b><br>`:""}<span class="err" style="font-size:15px">Не додано рядків: ${missing.length}. Оберіть для них товар:</span></p>`+missing.map((r,i)=>{
     const live=r.options.filter(v=>!v.tracked||v.available>0),base=v=>v.option?v.title.slice(0,-v.option.length).replace(/,\s*$/,""):v.title;
     // один товар у різних варіантах — показуємо самі варіанти кнопками: натиснув і додано
-    const one=live.length&&live.length<=24&&live.every(v=>v.option&&base(v)===base(live[0]));
-    if(one)live.sort((x,y)=>x.option.localeCompare(y.option,"uk",{numeric:true}));
+    const groups=new Map();for(const v of live){const k=base(v);groups.has(k)?groups.get(k).push(v):groups.set(k,[v])}
+    const cards=live.length&&live.length<=40&&groups.size<=6,one=cards&&groups.size===1;
+    if(cards)for(const g of groups.values())g.sort((x,y)=>x.option.localeCompare(y.option,"uk",{numeric:true}));
     const why=!r.options.length?"Не знайдено такого товару. Натисніть «Виправити текст» і спробуйте інакше":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):one?base(live[0])+(r.doubt?". Точного збігу немає, оберіть найближче":""):r.doubt?(live.length>1?"Точного збігу немає. Найбільш схожі:":"Не впевнений, що це саме він. Перевірте товар і кількість"):"Підходить кілька товарів, оберіть потрібний";
-    return`<div class="miss" data-i="${r.id??=crypto.randomUUID()}"><div class="grow"><b>${esc(r.text)}</b><br><small>${esc(why)}</small></div>${!live.length?"":one?`<div class="pick1"><span class="k q">Кількість</span>${stepper(r.qty)}${chipRows(live)}</div>`:`<div class="pick"><select aria-label="Товар">${live.length>1?'<option value="">Оберіть товар</option>':""}${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div>`}</div>`}).join("");
+    const head=`<div><b>${esc(r.text)}</b><br><small>${esc(why)}</small></div>`,qty=`<span class="k q">Кількість</span>${stepper(r.qty)}`,open=`<div class="miss" data-i="${r.id??=crypto.randomUUID()}">`;
+    if(!live.length)return open+head+"</div>";
+    if(one)return`${open}<div class="pg">${thumb(live[0])}<div class="in">${head}<div class="pick1">${qty}${chipRows(live)}</div></div></div></div>`;
+    if(cards)return`${open}${head}<div class="pick1">${qty}</div>${[...groups].map(([n,g])=>`<div class="pg rm">${thumb(g[0])}<div class="in"><span>${esc(n)}</span><div class="pick1">${chipRows(g)}</div></div></div>`).join("")}</div>`;
+    return`${open}${head}<div class="pick"><select aria-label="Товар"><option value="">Оберіть товар</option>${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div></div>`}).join("");
   $("#bulk").scrollTop=0;
 }
 $("#bulkOut").onclick=e=>{const st=e.target.closest("[data-step]");
   if(st){const i=$("input",st.parentNode),v=variants.find(x=>x.id===$("select",st.closest(".miss"))?.value);i.value=stepTo(Number(i.value),+st.dataset.step,v?maxOf(v):999);return}
   const b=e.target.closest("[data-add],[data-v]");if(!b)return;const m=b.closest(".miss"),v=variants.find(x=>x.id===(b.dataset.v||$("select",m).value)),q=Number($("input",m).value);
   if(!v)return $("select",m).focus();if(!(Number.isInteger(q)&&q>0))return $("input",m).focus();
-  addLine(v,q);missing=missing.filter(x=>x.id!==m.dataset.i);showLeft();renderLines();$(".pick,.pick1",m).remove();$("small",m).textContent=`✓ Додано: ${v.title}, ${q} шт.`+(v.tracked&&lines.get(v.id).qty>v.available?` Увага, на складі лише ${v.available}.`:"");
+  addLine(v,q);missing=missing.filter(x=>x.id!==m.dataset.i);showLeft();renderLines();$$(".pick,.pick1,.rm",m).forEach(x=>x.remove());$("small",m).textContent=`✓ Додано: ${v.title}, ${q} шт.`+(v.tracked&&lines.get(v.id).qty>v.available?` Увага, на складі лише ${v.available}.`:"");
   if(missing.length)$("#bulkOut .err").textContent=`Не додано рядків: ${missing.length}. Оберіть для них товар:`;
   if(!missing.length){$("#bulkFix").hidden=true;$("#bulkOut .err").textContent="Усе додано.";$("#bulkOut .err").style.color="var(--acc)";$("#bulkClose").textContent="Готово";$("#bulkClose").focus()}};
 
