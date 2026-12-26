@@ -196,7 +196,7 @@ dialog::backdrop{background:rgb(28 21 8/.45)}
   <textarea id="bulkText" rows="8" style="margin-top:10px" placeholder="20.2 - 2 шт&#10;Каблучка СИЛА 17&#10;Вістря срібло 15.5 x3"></textarea>
   <div class="err" id="bulkErr" role="alert"></div></div>
   <div id="bulkOut" hidden></div>
-  <div class="btns"><button class="main" id="bulkAdd">Додати в накладну</button><button id="bulkClose">Закрити</button></div></dialog>
+  <div class="btns"><button class="main" id="bulkAdd">Додати в накладну</button><button id="bulkFix" hidden>Виправити текст</button><button id="bulkClose">Закрити</button></div></dialog>
 <dialog id="dlg"><p id="dlgText" style="margin-top:0;white-space:pre-line"></p><div class="btns"><button class="main" id="dlgYes"></button><button id="dlgNo">Назад</button></div></dialog>
 </main>
 <script src="/nakladna/match.js"></script>
@@ -274,8 +274,11 @@ function showLeft(){$("#left").hidden=!missing.length;$("#leftT").textContent="�
 $("#leftDrop").onclick=()=>{missing=[];showLeft()};
 $("#leftShow").onclick=()=>{showMissing("");$("#bulk").showModal()};
 const addLine=(v,qty)=>{const l=lines.get(v.id);l?l.qty+=qty:lines.set(v.id,{v,qty,price:v.price})};
-$("#bulkOpen").onclick=()=>{if(!variants.length)return;$("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkErr").textContent="";say();$("#bulk").showModal()};
+$("#bulkOpen").onclick=()=>{if(!variants.length)return;$("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkFix").hidden=true;$("#bulkErr").textContent="";say();$("#bulk").showModal()};
 $("#bulkClose").onclick=()=>$("#bulk").close();
+// недодані рядки повертаємо в поле: виправити, дописати або надиктувати ще раз
+$("#bulkFix").onclick=()=>{$("#bulkText").value=missing.map(m=>/шт/i.test(m.text)||m.qty===1?m.text:m.text+" - "+m.qty+" шт").join("\n");missing=[];showLeft();
+  $("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkFix").hidden=true;$("#bulkErr").textContent="";say();$("#bulkText").focus()};
 $("#bulk").addEventListener("close",()=>mic.stop());
 const say=(t="")=>{$("#micSt").hidden=!t;$("#micSt").textContent=t};
 $("#paste").onclick=async()=>{
@@ -290,7 +293,7 @@ const mic=(()=>{
   const KEYS="Тут браузер не вміє розпізнавати мову сам. Торкніться поля і натисніть мікрофон на клавіатурі: усе надиктоване розкладеться по товарах.";
   let rec=null,on=false,tail="",quick=0,began=0,watch=0;
   const btn=v=>{$("#mic").setAttribute("aria-pressed",v);$("#mic span").textContent=v?"Зупинити":"Надиктувати"};
-  const put=t=>{const a=$("#bulkText");a.value=addSpoken(a.value,t);a.scrollTop=a.scrollHeight};
+  const put=t=>{const a=$("#bulkText");a.value=addSpoken(a.value,t,variants);a.scrollTop=a.scrollHeight};
   function stop(t){if(tail){put(tail);tail=""}clearTimeout(watch);if(!on)return;on=false;btn(false);const r=rec;rec=null;try{r?.abort()}catch{}say(t||($("#bulkText").value.trim()?"Перевірте текст: його можна виправити. Потім натисніть «Додати в накладну».":""))}
   const fallback=()=>{stop(KEYS);$("#bulkText").focus()};
   function listen(){
@@ -323,9 +326,9 @@ $("#bulkAdd").onclick=()=>{
   showLeft();showMissing(sum);
 };
 function showMissing(sum){
-  $("#bulkIn").hidden=true;$("#bulkAdd").hidden=true;const o=$("#bulkOut");o.hidden=false;
+  $("#bulkIn").hidden=true;$("#bulkAdd").hidden=true;$("#bulkFix").hidden=false;const o=$("#bulkOut");o.hidden=false;
   o.innerHTML=`<p style="margin-top:0">${sum?`<b>${sum}</b><br>`:""}<span class="err" style="font-size:15px">Не додано рядків: ${missing.length}. Оберіть для них товар:</span></p>`+missing.map((r,i)=>{
-    const live=r.options.filter(v=>!v.tracked||v.available>0),why=!r.options.length?"Не знайдено такого товару":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):r.doubt?"Не впевнений, що це саме він. Перевірте товар і кількість":"Точного збігу немає або підходить кілька товарів, оберіть потрібний";
+    const live=r.options.filter(v=>!v.tracked||v.available>0),why=!r.options.length?"Не знайдено такого товару. Натисніть «Виправити текст» і спробуйте інакше":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):r.doubt?live.length>1?"Точного збігу немає. Найбільш схожі:":"Не впевнений, що це саме він. Перевірте товар і кількість":"Точного збігу немає або підходить кілька товарів, оберіть потрібний";
     return`<div class="miss" data-i="${r.id??=crypto.randomUUID()}"><div class="grow"><b>${esc(r.text)}</b><br><small>${esc(why)}</small></div>${live.length?`<div class="pick"><select aria-label="Товар"><option value="">Оберіть товар</option>${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div>`:""}</div>`}).join("");
   $("#bulk").scrollTop=0;
 }
