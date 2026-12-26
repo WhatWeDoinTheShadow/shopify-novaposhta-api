@@ -7,6 +7,7 @@ import { fileURLToPath } from "url";
 import { handleNovaPoshta } from "./np-handler.js";
 import monoPayRouter from "./mono-pay.js";
 import monoWebhookRouter from "./mono-webhook.js";
+import nakladnaRouter from "./nakladna/index.js";
 
 dotenv.config();
 
@@ -65,6 +66,10 @@ app.use(monoPayRouter);
 
 // POST /api/mono/webhook → mark Shopify order as paid
 app.use(monoWebhookRouter);
+
+// ========================== НАКЛАДНІ ДЛЯ МАГАЗИНІВ ==========================
+// GET /nakladna → вибір товарів, списання зі складу Shopify, XLSX / PDF / CSV
+app.use(nakladnaRouter);
 
 // ========================== HEALTHCHECK ==========================
 // легкий пінг для keep-alive (GitHub Actions .github/workflows/keepalive.yml)
