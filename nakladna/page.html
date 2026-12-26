@@ -111,7 +111,11 @@ dialog{border:0;border-radius:14px;padding:22px;max-width:440px;width:calc(100% 
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{min-height:44px;padding:6px 14px;display:flex;align-items:center;gap:7px}
 .chips button:hover{background:var(--acc-soft)}
-.qrow{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px}.qrow .step{width:126px;color:var(--ink)}
+.pick1{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 14px;align-items:start}
+.pick1 .k{font-size:14px;color:var(--mute);line-height:44px;max-width:150px}.pick1 .k.q{line-height:32px}
+.pick1 .step{width:100px;grid-template-columns:32px minmax(28px,1fr) 32px}.pick1 .step button,.pick1 .step input{height:30px;min-height:0;font-size:16px}
+.chips .st{color:var(--mute);font-size:14px}.chips .st b{color:var(--ink);font-weight:700}
+@media(max-width:520px){.pick1{grid-template-columns:max-content minmax(0,1fr);gap:6px 12px}.pick1 .k{line-height:1.4;max-width:none;margin-top:4px}.pick1 .k:not(.q),.pick1 .chips{grid-column:1/-1}.pick1 .k.q{line-height:36px;margin:0}.pick1 .step{width:116px;grid-template-columns:38px minmax(30px,1fr) 38px}.pick1 .step button,.pick1 .step input{height:34px}}
 dialog::backdrop{background:rgb(28 21 8/.45)}
 #login{max-width:340px;margin:12vh auto;display:grid;gap:14px}
 @media(max-width:820px){.cols,.row{grid-template-columns:minmax(0,1fr)}
@@ -329,15 +333,23 @@ $("#bulkAdd").onclick=()=>{
   if(!miss.length){$("#bulk").close();msg(sum+" Перевірте накладну перед списанням.",true);$("#cart").scrollIntoView({block:"start"});return}
   showLeft();showMissing(sum);
 };
+// підписуємо, що саме обирають: «Розмір», «Покриття» або «Позолота, розмір»
+function chipRows(live){
+  const num=/^\d+(?:\.\d+)?$/,rows=new Map();
+  for(const v of live){const p=v.option.split(" / "),last=p.at(-1);
+    const [k,t]=num.test(v.option)?["Розмір",v.option]:p.length===2&&num.test(last)?[(p[0]===p[0].toUpperCase()?p[0][0]+p[0].slice(1).toLowerCase():p[0])+", розмір",last]:p.length===1&&/^(срібл|позолот|золот|медичн)/i.test(p[0])?["Покриття",p[0]]:["Варіант",v.option];
+    if(!rows.has(k))rows.set(k,[]);rows.get(k).push([v,t])}
+  return[...rows].map(([k,l])=>`<span class="k">${esc(k)}</span><div class="chips">${l.map(([v,t])=>`<button type="button" data-v="${esc(v.id)}" aria-label="${esc(v.option)}, ${stockText(v)}">${esc(t)} <span class="st">${v.tracked?`є <b>${v.available}</b>`:stockText(v)}</span></button>`).join("")}</div>`).join("");
+}
 function showMissing(sum){
   $("#bulkIn").hidden=true;$("#bulkAdd").hidden=true;$("#bulkFix").hidden=false;$("#bulkClose").textContent="Закрити";const o=$("#bulkOut");o.hidden=false;
   o.innerHTML=`<p style="margin-top:0">${sum?`<b>${sum}</b><br>`:""}<span class="err" style="font-size:15px">Не додано рядків: ${missing.length}. Оберіть для них товар:</span></p>`+missing.map((r,i)=>{
     const live=r.options.filter(v=>!v.tracked||v.available>0),base=v=>v.option?v.title.slice(0,-v.option.length).replace(/,\s*$/,""):v.title;
     // один товар у різних варіантах — показуємо самі варіанти кнопками: натиснув і додано
-    const one=live.length&&live.length<=24&&live.every(v=>v.option&&base(v)===base(live[0])),size=one&&live.every(v=>/^[\d.]+$/.test(v.option));
+    const one=live.length&&live.length<=24&&live.every(v=>v.option&&base(v)===base(live[0]));
     if(one)live.sort((x,y)=>x.option.localeCompare(y.option,"uk",{numeric:true}));
-    const why=!r.options.length?"Не знайдено такого товару. Натисніть «Виправити текст» і спробуйте інакше":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):one?`${base(live[0])}. ${r.doubt?"Точного збігу немає, оберіть":"Оберіть"} ${size?"розмір":"варіант"}:`:r.doubt?(live.length>1?"Точного збігу немає. Найбільш схожі:":"Не впевнений, що це саме він. Перевірте товар і кількість"):"Підходить кілька товарів, оберіть потрібний";
-    return`<div class="miss" data-i="${r.id??=crypto.randomUUID()}"><div class="grow"><b>${esc(r.text)}</b><br><small>${esc(why)}</small></div>${!live.length?"":one?`<div class="pick1"><div class="qrow"><span>Кількість</span>${stepper(r.qty)}</div><div class="chips" style="margin-top:10px">${live.map(v=>`<button type="button" data-v="${esc(v.id)}">${esc(v.option)} <small>${v.tracked?"є "+v.available:stockText(v)}</small></button>`).join("")}</div></div>`:`<div class="pick"><select aria-label="Товар">${live.length>1?'<option value="">Оберіть товар</option>':""}${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div>`}</div>`}).join("");
+    const why=!r.options.length?"Не знайдено такого товару. Натисніть «Виправити текст» і спробуйте інакше":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):one?base(live[0])+(r.doubt?". Точного збігу немає, оберіть найближче":""):r.doubt?(live.length>1?"Точного збігу немає. Найбільш схожі:":"Не впевнений, що це саме він. Перевірте товар і кількість"):"Підходить кілька товарів, оберіть потрібний";
+    return`<div class="miss" data-i="${r.id??=crypto.randomUUID()}"><div class="grow"><b>${esc(r.text)}</b><br><small>${esc(why)}</small></div>${!live.length?"":one?`<div class="pick1"><span class="k q">Кількість</span>${stepper(r.qty)}${chipRows(live)}</div>`:`<div class="pick"><select aria-label="Товар">${live.length>1?'<option value="">Оберіть товар</option>':""}${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div>`}</div>`}).join("");
   $("#bulk").scrollTop=0;
 }
 $("#bulkOut").onclick=e=>{const st=e.target.closest("[data-step]");
