@@ -110,7 +110,7 @@ dialog{border:0;border-radius:14px;padding:22px;max-width:440px;width:calc(100% 
 @media(max-width:520px){.miss .pick{grid-template-columns:126px 1fr}.miss .pick select{grid-column:1/-1}}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{min-height:44px;padding:6px 14px;display:flex;align-items:center;gap:7px}
-.chips button:hover{background:var(--acc-soft)}
+@media(hover:hover){.chips button:hover{background:var(--acc-soft)}}
 .pick1{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 14px;align-items:start}
 .pick1 .k{font-size:14px;color:var(--mute);line-height:1.3;min-height:44px;display:flex;align-items:center;max-width:150px}.pick1 .k.q{min-height:28px}
 .pick1 .step{width:84px;grid-template-columns:27px minmax(26px,1fr) 27px}.pick1 .step button,.pick1 .step input{height:26px;min-height:0;font-size:15px}
@@ -121,6 +121,10 @@ dialog{border:0;border-radius:14px;padding:22px;max-width:440px;width:calc(100% 
 .sw.gold{background:linear-gradient(135deg,#f9e7a6,#dcae45 48%,#a97a1c)}
 .sw.silver{background:linear-gradient(135deg,#fff,#c9ccd0 48%,#878c93)}
 .pick1 .k{gap:7px}
+.chips button.on,.chips button.on:hover{background:#dff1e1;border-color:#3d8049;color:#1d5429;box-shadow:inset 0 0 0 1px #3d8049}
+.chips button.on .st,.chips button.on .st b{color:#1d5429}
+.chips button{position:relative}.chips .st{min-width:36px;text-align:left}
+.chips button.on::after{content:"";position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;background:#2f7a3d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 10.5 3 3 6-6.5'/%3E%3C/svg%3E") center/20px;box-shadow:0 0 0 2px #fff}
 .chips .st{color:var(--mute);font-size:14px}.chips .st b{color:var(--ink);font-weight:700}
 @media(max-width:520px){.pick1{grid-template-columns:max-content minmax(0,1fr);gap:6px 12px}.pick1 .k{min-height:0;max-width:none;margin-top:4px}.pick1 .k:not(.q),.pick1 .chips{grid-column:1/-1}.pick1 .k.q{min-height:34px;margin:0}.pick1 .step{width:102px;grid-template-columns:34px minmax(28px,1fr) 34px}.pick1 .step button,.pick1 .step input{height:32px}.pg{grid-template-columns:56px minmax(0,1fr);gap:12px}.pg>img,.pg>.noimg{width:56px;height:56px}}
 dialog::backdrop{background:rgb(28 21 8/.45)}
@@ -287,13 +291,13 @@ const maxOf=v=>v.tracked?v.available??0:999;
 let missing=[];
 function showLeft(){$("#left").hidden=!missing.length;$("#leftT").textContent="Не додано рядків зі списку: "+missing.length;$("#leftL").textContent=missing.map(m=>m.text).join("\n")}
 $("#leftDrop").onclick=()=>{missing=[];showLeft()};
-$("#leftShow").onclick=()=>{showMissing("");$("#bulk").showModal()};
+$("#leftShow").onclick=()=>{showMissing(0,0);$("#bulk").showModal()};
 const addLine=(v,qty)=>{const l=lines.get(v.id);l?l.qty+=qty:lines.set(v.id,{v,qty,price:v.price})};
-$("#bulkOpen").onclick=()=>{if(!variants.length)return;$("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkFix").hidden=true;$("#bulkClose").textContent="Закрити";$("#bulkErr").textContent="";say();$("#bulk").showModal()};
+$("#bulkOpen").onclick=()=>{if(!variants.length)return;$("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkFix").hidden=true;$("#bulkClose").textContent="Закрити";$("#bulkClose").classList.remove("main");$("#bulkErr").textContent="";say();$("#bulk").showModal()};
 $("#bulkClose").onclick=()=>$("#bulk").close();
 // недодані рядки повертаємо в поле: виправити, дописати або надиктувати ще раз
 $("#bulkFix").onclick=()=>{$("#bulkText").value=missing.map(m=>/шт/i.test(m.text)||m.qty===1?m.text:m.text+" - "+m.qty+" шт").join("\n");missing=[];showLeft();
-  $("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkFix").hidden=true;$("#bulkErr").textContent="";say();$("#bulkText").focus()};
+  $("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkFix").hidden=true;$("#bulkClose").classList.remove("main");$("#bulkErr").textContent="";say();$("#bulkText").focus()};
 $("#bulk").addEventListener("close",()=>mic.stop());
 const say=(t="")=>{$("#micSt").hidden=!t;$("#micSt").textContent=t};
 $("#paste").onclick=async()=>{
@@ -338,7 +342,7 @@ $("#bulkAdd").onclick=()=>{
   renderLines();$("#bulkText").value="";
   const sum=n?`Додано ${n} шт., позицій: ${pos.size}.`:"Нічого не додано.";
   if(!miss.length){$("#bulk").close();msg(sum+" Перевірте накладну перед списанням.",true);$("#cart").scrollIntoView({block:"start"});return}
-  showLeft();showMissing(sum);
+  showLeft();showMissing(n,pos.size);
 };
 // покриття показуємо кольором; словами воно лишається в підказці й для читача екрана
 const metal=t=>/^(?:по)?золот/i.test(t)?"gold":/^срібл/i.test(t)?"silver":"";
@@ -352,12 +356,31 @@ function chipRows(live){
     const [k,t]=!v.option?["",""]:num.test(v.option)?["Розмір",v.option]:p.length===2&&num.test(last)?["|"+p[0],last]:p.length===1&&metal(p[0])?["Покриття",p[0]]:["Варіант",v.option];
     if(!rows.has(k))rows.set(k,[]);rows.get(k).push([v,t])}
   const label=k=>k[0]!=="|"?esc(k):color(k.slice(1))?swatch(k.slice(1))+"Розмір":esc(k.slice(1))+", розмір";
-  return[...rows].map(([k,l])=>`${k?`<span class="k">${label(k)}</span>`:""}<div class="chips"${k?"":' style="grid-column:1/-1"'}>${l.map(([v,t])=>`<button type="button" data-v="${esc(v.id)}" title="${esc(v.option||v.title)}" aria-label="${esc(v.option||"Додати")}, ${stockText(v)}">${!t?"Додати":k==="Покриття"&&color(t)?swatch(t):esc(t)} <span class="st">${v.tracked?`є <b>${v.available}</b>`:stockText(v)}</span></button>`).join("")}</div>`).join("");
+  return[...rows].map(([k,l])=>`${k?`<span class="k">${label(k)}</span>`:""}<div class="chips"${k?"":' style="grid-column:1/-1"'}>${l.map(([v,t])=>`<button type="button" data-v="${esc(v.id)}" aria-pressed="false" title="${esc(v.option||v.title)}" aria-label="${esc(v.option||"Додати")}, ${stockText(v)}">${!t?"Додати":k==="Покриття"&&color(t)?swatch(t):esc(t)} <span class="st">${v.tracked?`є <b>${v.available}</b>`:stockText(v)}</span></button>`).join("")}</div>`).join("");
 }
 const thumb=v=>v.image?`<img src="${esc(v.image+(v.image.includes("?")?"&":"?")+"width=200")}" alt="">`:'<span class="noimg"></span>';
-function showMissing(sum){
+let shown=[],base=[0,0];
+function picked(){ // стан вікна після кожного натискання
+  const all=shown.flatMap(r=>[...r.picks.values()]),n=base[0]+all.reduce((a,b)=>a+b,0),pos=base[1]+all.length;
+  missing=shown.filter(r=>!r.picks.size);showLeft();
+  $("#bulkSum").textContent=n?`Додано ${n} шт., позицій: ${pos}.`:"Нічого не додано.";
+  const e=$("#bulkLeft");e.textContent=missing.length?`Не додано рядків: ${missing.length}. Оберіть для них товар:`:"Усе додано. Можна обрати ще розміри або натиснути «Готово».";e.style.color=missing.length?"":"#2b7038";
+  $("#bulkFix").hidden=!missing.length;$("#bulkClose").textContent=all.length?"Готово":"Закрити";$("#bulkClose").classList.toggle("main",!missing.length);
+}
+// q=0 прибирає товар, який додали з цього вікна
+function setPick(r,v,q){
+  const was=r.picks.get(v.id)||0,l=lines.get(v.id);
+  q=Math.min(q,Math.max(q?1:0,maxOf(v)-((l?.qty||0)-was)));
+  if(q-was)addLine(v,q-was);if(lines.get(v.id)?.qty<=0)lines.delete(v.id);
+  q?r.picks.set(v.id,q):r.picks.delete(v.id);renderLines();
+  const m=$$("#bulkOut .miss").find(x=>x.dataset.i===r.id),b=$$("[data-v]",m).find(x=>x.dataset.v===v.id);
+  if(b){b.classList.toggle("on",!!q);b.setAttribute("aria-pressed",!!q);$(".st",b).innerHTML=q?`<b>${q}</b> ${v.tracked?"з "+v.available:"шт."}`:v.tracked?`є <b>${v.available}</b>`:stockText(v)}
+  picked();return q;
+}
+function showMissing(n,pos){
+  shown=missing;base=[n,pos];for(const r of shown){r.picks=new Map();r.last=null}
   $("#bulkIn").hidden=true;$("#bulkAdd").hidden=true;$("#bulkFix").hidden=false;$("#bulkClose").textContent="Закрити";const o=$("#bulkOut");o.hidden=false;
-  o.innerHTML=`<p style="margin-top:0">${sum?`<b>${sum}</b><br>`:""}<span class="err" style="font-size:15px">Не додано рядків: ${missing.length}. Оберіть для них товар:</span></p>`+missing.map((r,i)=>{
+  o.innerHTML=`<p style="margin-top:0"><b id="bulkSum"></b><br><span class="err" id="bulkLeft" role="status" style="font-size:15px"></span></p>`+missing.map((r,i)=>{
     const live=r.options.filter(v=>!v.tracked||v.available>0),base=v=>v.option?v.title.slice(0,-v.option.length).replace(/,\s*$/,""):v.title;
     // один товар у різних варіантах — показуємо самі варіанти кнопками: натиснув і додано
     const groups=new Map();for(const v of live){const k=base(v);groups.has(k)?groups.get(k).push(v):groups.set(k,[v])}
@@ -369,15 +392,23 @@ function showMissing(sum){
     if(one)return`${open}<div class="pg">${thumb(live[0])}<div class="in">${head}<div class="pick1">${qty}${chipRows(live)}</div></div></div></div>`;
     if(cards)return`${open}${head}<div class="pick1">${qty}</div>${[...groups].map(([n,g])=>`<div class="pg rm">${thumb(g[0])}<div class="in"><span>${esc(n)}</span><div class="pick1">${chipRows(g)}</div></div></div>`).join("")}</div>`;
     return`${open}${head}<div class="pick"><select aria-label="Товар"><option value="">Оберіть товар</option>${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div></div>`}).join("");
-  $("#bulk").scrollTop=0;
+  picked();$("#bulk").scrollTop=0;
 }
-$("#bulkOut").onclick=e=>{const st=e.target.closest("[data-step]");
-  if(st){const i=$("input",st.parentNode),v=variants.find(x=>x.id===$("select",st.closest(".miss"))?.value);i.value=stepTo(Number(i.value),+st.dataset.step,v?maxOf(v):999);return}
-  const b=e.target.closest("[data-add],[data-v]");if(!b)return;const m=b.closest(".miss"),v=variants.find(x=>x.id===(b.dataset.v||$("select",m).value)),q=Number($("input",m).value);
-  if(!v)return $("select",m).focus();if(!(Number.isInteger(q)&&q>0))return $("input",m).focus();
-  addLine(v,q);missing=missing.filter(x=>x.id!==m.dataset.i);showLeft();renderLines();$$(".pick,.pick1,.rm",m).forEach(x=>x.remove());$("small",m).textContent=`✓ Додано: ${v.title}, ${q} шт.`+(v.tracked&&lines.get(v.id).qty>v.available?` Увага, на складі лише ${v.available}.`:"");
-  if(missing.length)$("#bulkOut .err").textContent=`Не додано рядків: ${missing.length}. Оберіть для них товар:`;
-  if(!missing.length){$("#bulkFix").hidden=true;$("#bulkOut .err").textContent="Усе додано.";$("#bulkOut .err").style.color="var(--acc)";$("#bulkClose").textContent="Готово";$("#bulkClose").focus()}};
+$("#bulkOut").onclick=e=>{
+  const m=e.target.closest(".miss"),r=m&&shown.find(x=>x.id===m.dataset.i);if(!r)return;
+  const input=$(".step input",m),qty=()=>{const q=Number(input.value);return Number.isInteger(q)&&q>0?q:1},byId=id=>variants.find(x=>x.id===id);
+  const st=e.target.closest("[data-step]");
+  if(st){const last=r.last&&byId(r.last),q=stepTo(Number(input.value),+st.dataset.step,last?maxOf(last):999);input.value=last?setPick(r,last,q):q;return}
+  const chip=e.target.closest("[data-v]");
+  if(chip){const v=byId(chip.dataset.v);
+    if(r.picks.has(v.id)){setPick(r,v,0);r.last=null;input.value=r.qty}
+    else{input.value=setPick(r,v,r.last?r.qty:qty());r.last=v.id} // «−/+» далі міняють щойно обраний розмір
+    return}
+  if(e.target.closest("[data-add]")){const v=byId($("select",m).value);if(!v)return $("select",m).focus();
+    setPick(r,v,(r.picks.get(v.id)||0)+qty());
+    $("small",m).textContent="✓ Додано: "+[...r.picks].map(([id,q])=>`${byId(id).title}, ${q} шт.`).join("; ")}
+};
+$("#bulkOut").oninput=e=>{const m=e.target.closest(".miss"),r=m&&shown.find(x=>x.id===m.dataset.i),q=Number(e.target.value);if(r?.last&&e.target.matches(".step input")&&Number.isInteger(q)&&q>0)setPick(r,variants.find(x=>x.id===r.last),q)};
 
 const disc=()=>S?.stores.find(s=>s.id===$("#store").value)?.discount??0;
 const lineErr=l=>!(Number.isInteger(l.qty)&&l.qty>0)?"Вкажіть кількість":l.v.tracked&&l.qty>(l.v.available??0)?`На складі лише ${l.v.available??0} шт.`:!(l.price>0)?"Вкажіть ціну":"";
