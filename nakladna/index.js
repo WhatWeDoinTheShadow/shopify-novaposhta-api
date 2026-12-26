@@ -100,10 +100,11 @@ const STOCK = `id title sku price
 
 function mapVariant(v) {
   const level = v.inventoryItem.inventoryLevel;
+  const name = v.product.title.replace(/\s*\|\s*тобі можна\s*$/i, ""); // SEO-хвіст назви в накладній зайвий
   return {
     id: v.id,
     inventoryItemId: v.inventoryItem.id,
-    title: v.title === "Default Title" ? v.product.title : `${v.product.title} ${v.title}`,
+    title: v.title === "Default Title" ? name : `${name}, ${v.title}`,
     sku: v.sku || "",
     price: Number(v.price),
     status: v.product.status,
