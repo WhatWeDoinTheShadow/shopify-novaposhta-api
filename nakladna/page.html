@@ -145,6 +145,7 @@ dialog::backdrop{background:rgb(28 21 8/.45)}
         </div>
         <div class="card" id="cart"><h2>У накладній</h2>
           <p class="mute" id="empty">Натисніть на товар у списку, щоб додати його. Кожне натискання додає одну штуку.</p>
+          <div id="left" class="msg" role="status" hidden><b id="leftT"></b><div id="leftL"></div><div class="btns"><button type="button" id="leftShow">Обрати товари</button><button type="button" class="link" id="leftDrop">Вони не потрібні</button></div></div>
           <table id="lines" hidden><thead><tr><th>Товар</th><th class="r">К-сть</th><th class="r">Роздрібна, грн</th><th class="r">Сума</th><th></th></tr></thead><tbody></tbody></table>
           <div id="totals"></div>
           <div class="btns"><button class="main" id="create" disabled>Списати і створити накладну</button></div>
@@ -227,7 +228,7 @@ async function loadVariants(){
   for(const [id,l] of lines){const v=variants.find(x=>x.id===id);v?l.v=v:lines.delete(id)}
   renderProducts();renderLines();
 }
-$("#loc").onchange=()=>{lines.clear();loadVariants()};
+$("#loc").onchange=()=>{lines.clear();missing=[];showLeft();loadVariants()};
 const stockText=v=>!v.tracked?"облік вимкнено":v.available===null?"немає на складі":v.available+" шт.";
 function renderProducts(){
   const q=$("#q").value.trim().toLocaleLowerCase("uk").split(/\s+/),z=$("#zero").checked;
@@ -244,29 +245,37 @@ const stepper=(q,attr="",label="Кількість")=>`<div class="step"><button
 // max — скільки є на складі; якщо введено забагато, «−» одразу повертає до наявної кількості
 const stepTo=(q,d,max)=>Math.min(Math.max(1,(Number.isInteger(q)&&q>0?q:0)+d),Math.max(1,max));
 const maxOf=v=>v.tracked?v.available??0:999;
+// рядки зі списку, які ще не потрапили в накладну: нагадуємо, доки їх не додадуть або не відхилять
+let missing=[];
+function showLeft(){$("#left").hidden=!missing.length;$("#leftT").textContent="Не додано рядків зі списку: "+missing.length;$("#leftL").textContent=missing.map(m=>m.text).join("\n")}
+$("#leftDrop").onclick=()=>{missing=[];showLeft()};
+$("#leftShow").onclick=()=>{showMissing("");$("#bulk").showModal()};
 const addLine=(v,qty)=>{const l=lines.get(v.id);l?l.qty+=qty:lines.set(v.id,{v,qty,price:v.price})};
 $("#bulkOpen").onclick=()=>{if(!variants.length)return;$("#bulkIn").hidden=false;$("#bulkOut").hidden=true;$("#bulkAdd").hidden=false;$("#bulkErr").textContent="";$("#bulk").showModal();$("#bulkText").focus()};
 $("#bulkClose").onclick=()=>$("#bulk").close();
 $("#bulkAdd").onclick=()=>{
   const rows=matchList($("#bulkText").value,variants);
   if(!rows.length)return void($("#bulkErr").textContent="Вставте хоча б один рядок із товаром.");
-  let pos=new Set(),n=0;const miss=[];
+  let pos=new Set(),n=0;const miss=missing;
   for(const r of rows){const v=r.options[0];
     if(r.options.length===1&&!r.doubt&&(!v.tracked||v.available>0)){addLine(v,r.qty);pos.add(v.id);n+=r.qty}else miss.push(r)}
   renderLines();$("#bulkText").value="";
   const sum=n?`Додано ${n} шт., позицій: ${pos.size}.`:"Нічого не додано.";
   if(!miss.length){$("#bulk").close();msg(sum+" Перевірте накладну перед списанням.",true);$("#cart").scrollIntoView({block:"start"});return}
-  $("#bulkIn").hidden=true;$("#bulkAdd").hidden=true;const o=$("#bulkOut");o.hidden=false;
-  o.innerHTML=`<p style="margin-top:0"><b>${sum}</b><br>Ці рядки потребують вашої уваги: ${miss.length}</p>`+miss.map((r,i)=>{
-    const live=r.options.filter(v=>!v.tracked||v.available>0),why=!r.options.length?"Не знайдено такого товару":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):r.doubt?"Такого розміру немає. Можливо, малося на увазі це?":"Точного збігу немає або підходить кілька товарів, оберіть потрібний";
-    return`<div class="miss" data-i="${i}"><div class="grow"><b>${esc(r.text)}</b><br><small>${esc(why)}</small></div>${live.length?`<div class="pick"><select aria-label="Товар"><option value="">Оберіть товар</option>${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div>`:""}</div>`}).join("");
-  $("#bulk").scrollTop=0;
+  showLeft();showMissing(sum);
 };
+function showMissing(sum){
+  $("#bulkIn").hidden=true;$("#bulkAdd").hidden=true;const o=$("#bulkOut");o.hidden=false;
+  o.innerHTML=`<p style="margin-top:0">${sum?`<b>${sum}</b><br>`:""}<span class="err" style="font-size:15px">Не додано рядків: ${missing.length}. Оберіть для них товар:</span></p>`+missing.map((r,i)=>{
+    const live=r.options.filter(v=>!v.tracked||v.available>0),why=!r.options.length?"Не знайдено такого товару":!live.length?"Немає в наявності: "+r.options.map(v=>v.title).slice(0,3).join("; "):r.doubt?"Такого розміру немає. Можливо, малося на увазі це?":"Точного збігу немає або підходить кілька товарів, оберіть потрібний";
+    return`<div class="miss" data-i="${r.id??=crypto.randomUUID()}"><div class="grow"><b>${esc(r.text)}</b><br><small>${esc(why)}</small></div>${live.length?`<div class="pick"><select aria-label="Товар"><option value="">Оберіть товар</option>${live.map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.sku?" · "+esc(v.sku):""} (${stockText(v)})</option>`).join("")}</select>${stepper(r.qty)}<button type="button" data-add>Додати</button></div>`:""}</div>`}).join("");
+  $("#bulk").scrollTop=0;
+}
 $("#bulkOut").onclick=e=>{const st=e.target.closest("[data-step]");
   if(st){const i=$("input",st.parentNode),v=variants.find(x=>x.id===$("select",st.closest(".miss")).value);i.value=stepTo(Number(i.value),+st.dataset.step,v?maxOf(v):999);return}
   const b=e.target.closest("[data-add]");if(!b)return;const m=b.closest(".miss"),v=variants.find(x=>x.id===$("select",m).value),q=Number($("input",m).value);
   if(!v)return $("select",m).focus();if(!(Number.isInteger(q)&&q>0))return $("input",m).focus();
-  addLine(v,q);renderLines();$(".pick",m).remove();$("small",m).textContent=`Додано: ${v.title}, ${q} шт.`};
+  addLine(v,q);missing=missing.filter(x=>x.id!==m.dataset.i);showLeft();renderLines();$(".pick",m).remove();$("small",m).textContent=`Додано: ${v.title}, ${q} шт.`};
 
 const disc=()=>S?.stores.find(s=>s.id===$("#store").value)?.discount??0;
 const lineErr=l=>!(Number.isInteger(l.qty)&&l.qty>0)?"Вкажіть кількість":l.v.tracked&&l.qty>(l.v.available??0)?`На складі лише ${l.v.available??0} шт.`:!(l.price>0)?"Вкажіть ціну":"";
@@ -298,11 +307,11 @@ $("#lines").onkeydown=e=>{if(e.target.dataset.f!=="qty"||!/^Arrow(Up|Down)$/.tes
 $("#create").onclick=async()=>{
   const t=totals(),s=S.stores.find(x=>x.id===$("#store").value);
   if(!$("#date").value)return msg("Вкажіть дату");
-  if(!await ask(`Списати ${t.q} шт. зі складу Shopify і створити накладну для «${s.name}» на ${money(t.n/100)} грн?`,"Списати і створити"))return;
+  if(!await ask(`Списати ${t.q} шт. зі складу Shopify і створити накладну для «${s.name}» на ${money(t.n/100)} грн?${missing.length?`\n\nУвага, зі списку не додано рядків: ${missing.length}\n${missing.map(m=>"• "+m.text).join("\n")}`:""}`,"Списати і створити"))return;
   run($("#create"),async()=>{
     const body={id:actId,date:$("#date").value,storeId:s.id,locationId:$("#loc").value,items:[...lines].map(([variantId,l])=>({variantId,qty:l.qty,price:l.price}))};
     const a=await json("POST","/acts",body);
-    lines.clear();actId=crypto.randomUUID();$("#form").hidden=true;const d=$("#done");d.hidden=false;
+    lines.clear();missing=[];showLeft();actId=crypto.randomUUID();$("#form").hidden=true;const d=$("#done");d.hidden=false;
     d.innerHTML=`<h2>Накладну створено</h2><p>${esc(a.store)}, ${ua(a.date)}. ${a.qty} шт. на ${money(a.netSum)} грн. Товар списано зі складу.</p>${files(a.id,true)}<div class="btns" style="margin-top:20px"><button id="again">Створити ще одну</button><button class="link" id="undo">Скасувати й повернути товар</button></div>`;
     d.scrollIntoView({block:"nearest"});
     $("#undo").onclick=()=>cancelAct(a,$("#undo"),()=>{d.innerHTML='<h2>Накладну скасовано</h2><p>Товар повернуто на склад.</p><div class="btns"><button id="again">Створити нову</button></div>';$("#again").onclick=()=>{d.hidden=true;$("#form").hidden=false};loadVariants()});

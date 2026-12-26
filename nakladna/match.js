@@ -53,8 +53,15 @@
     }
 
     if (!q.some((t) => !isNum(t) && t.length > 2)) return []; // самі числа — не вгадуємо
-    const c = match(q, idx);
+    let c = match(q, idx);
+    // у списку «Моносережка Его», на сайті «Сережка ЕГО»
+    if (!c.length && q.some((t) => t.startsWith("моно"))) c = match(q.map((t) => t.replace(/^моно(?=\p{L}{4})/u, "")), idx);
     if (c.length < 2) return c;
+    // про ланцюжок не сказано — значить, підвіска без нього
+    if (!q.some((t) => /^(ланцюж|анкер|снейк)/.test(t))) {
+      const bare = c.filter((x) => x.key.includes(" без ланцюжка "));
+      if (bare.length) c = bare;
+    }
     // «Вістря срібло 15.5»: «срібло» є в назві обох, але варіант точніше збігається в одного
     const score = (x) => x.opt.filter((t) => q.some((w) => same(w, t))).length;
     const best = Math.max(...c.map(score));
