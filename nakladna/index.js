@@ -278,7 +278,7 @@ api.post("/login", wrap((req, res) => {
   if (req.body?.remember) setCookie(res, issue(REMEMBER_DAYS * 864e5), REMEMBER_DAYS * 86400);
   else setCookie(res, issue(12 * 36e5));
 }));
-api.post("/logout", wrap((req, res) => setCookie(res, "", 0)));
+api.post("/logout", wrap((req, res) => { setCookie(res, "", 0); }));
 
 api.use(auth);
 
