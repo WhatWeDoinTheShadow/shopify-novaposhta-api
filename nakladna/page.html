@@ -2,16 +2,22 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Накладні · Тобі можна</title>
+<link rel="manifest" href="/nakladna/app.webmanifest">
+<link rel="apple-touch-icon" href="/nakladna/icons/icon-180.png">
+<link rel="icon" type="image/png" href="/nakladna/icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Накладні">
+<meta name="theme-color" content="#faf8f5">
 <!--BRIDGE-->
 <style>
 :root{--bg:#faf8f5;--card:#fff;--ink:#1c1508;--mute:#6d675c;--line:#e2ddd4;--acc:#4c5841;--acc-soft:#eef0ea;--bad:#a3341f;--bad-soft:#fbece8}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1180px;margin:0 auto;padding:20px 20px 120px}
+main{max-width:1180px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 120px max(20px,env(safe-area-inset-left))}
 header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:20px}
 h1{font-size:22px;margin:0}
 h2{font-size:16px;margin:0 0 12px}
@@ -25,10 +31,19 @@ button:disabled{opacity:.5;cursor:default}
 button.main{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
 button.link{white-space:nowrap;border:0;background:none;color:var(--bad);padding:6px;text-decoration:underline}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-input,select,textarea{width:100%;border:1px solid #bdb6a9;background:#fff;border-radius:8px;padding:9px 11px;min-height:40px}
+input,select,textarea{width:100%;min-width:0;max-width:100%;font-size:16px;border:1px solid #bdb6a9;background:#fff;border-radius:8px;padding:9px 11px;min-height:40px}
 textarea{resize:vertical}
-label{display:block;font-size:13px;color:var(--mute)}
-label>input,label>select,label>textarea{margin-top:4px;color:var(--ink);font-size:15px}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+input[type=checkbox]{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--acc)}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;color:var(--ink);cursor:pointer}
+.dl{margin:0 0 6px;font-size:13px;color:var(--mute)}
+#out{margin-left:auto;border:0;background:none;color:var(--mute);padding:8px 0}
+.badge{background:var(--acc);color:#fff;border-radius:6px;padding:1px 7px;font-size:13px;font-weight:600;margin-left:6px;white-space:nowrap}
+#bar{display:none}
+#cart{scroll-margin-top:calc(12px + env(safe-area-inset-top))}
+label{display:block;min-width:0;font-size:13px;color:var(--mute)}
+label>input,label>select,label>textarea{margin-top:4px;color:var(--ink);font-size:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
 .row{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin-bottom:16px}
 .cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;align-items:start}
@@ -61,7 +76,15 @@ legend{font-weight:600;padding:0 6px}
 dialog{border:0;border-radius:14px;padding:22px;max-width:440px;width:calc(100% - 32px);color:var(--ink)}
 dialog::backdrop{background:rgb(28 21 8/.45)}
 #login{max-width:340px;margin:12vh auto;display:grid;gap:14px}
-@media(max-width:820px){.cols,.row{grid-template-columns:minmax(0,1fr)}#products{max-height:44vh}main{padding:14px 14px 80px}}
+@media(max-width:820px){.cols,.row{grid-template-columns:minmax(0,1fr)}
+ #products{max-height:none;overflow:visible}
+ main{padding:calc(14px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+ header{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;margin-bottom:16px}
+ nav{grid-column:1/-1;grid-row:2}nav button{min-height:44px}
+ #bar:not([hidden]){display:flex;position:fixed;inset:auto 0 0 0;z-index:5;align-items:center;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+ #create{width:100%;min-height:48px}
+ .act>.r{text-align:left;flex-basis:100%}.act button{min-height:44px}
+ .files{width:100%}.files .btns{display:grid!important;grid-template-columns:repeat(3,1fr)}}
 @media(max-width:520px){
  #lines thead{display:none}
  #lines tr{display:grid;grid-template-columns:1fr 1fr auto;gap:6px 8px;border-top:1px solid var(--line);padding:10px 0}
@@ -75,13 +98,16 @@ dialog::backdrop{background:rgb(28 21 8/.45)}
 <main>
 <form id="login" class="card" hidden>
   <h1>Накладні</h1>
+  <input type="text" name="username" value="nakladna" autocomplete="username" hidden>
   <label>Пароль<input type="password" id="pw" autocomplete="current-password" required></label>
+  <label class="check"><input type="checkbox" id="remember" checked>Запам’ятати мене на 90 днів</label>
   <div class="err" id="loginErr" role="alert"></div>
   <button class="main">Увійти</button>
 </form>
 <div id="app" hidden>
   <header><h1>Накладні</h1>
     <nav><button data-tab="new">Нова накладна</button><button data-tab="list">Історія</button><button data-tab="set">Реквізити</button></nav>
+    <button id="out">Вийти</button>
   </header>
   <div id="msg" class="msg" role="alert" hidden></div>
 
@@ -96,10 +122,10 @@ dialog::backdrop{background:rgb(28 21 8/.45)}
       <div class="cols">
         <div class="card"><h2>Товари на складі</h2>
           <input type="search" id="q" placeholder="Назва або артикул" aria-label="Пошук товару">
-          <label style="margin-top:10px"><input type="checkbox" id="zero" style="width:auto;min-height:0;margin:0 6px 0 0">Показати й ті, яких немає в наявності</label>
+          <label class="check"><input type="checkbox" id="zero">Показати й ті, яких немає в наявності</label>
           <ul id="products"></ul>
         </div>
-        <div class="card"><h2>У накладній</h2>
+        <div class="card" id="cart"><h2>У накладній</h2>
           <p class="mute" id="empty">Натисніть на товар у списку, щоб додати його. Кожне натискання додає одну штуку.</p>
           <table id="lines" hidden><thead><tr><th>Товар</th><th class="r">К-сть</th><th class="r">Роздрібна, грн</th><th class="r">Сума</th><th></th></tr></thead><tbody></tbody></table>
           <div id="totals"></div>
@@ -108,6 +134,8 @@ dialog::backdrop{background:rgb(28 21 8/.45)}
       </div>
     </div>
   </section>
+
+  <div id="bar" hidden><span class="grow" id="barText"></span><button class="main" id="toCart">До накладної</button></div>
 
   <section id="tab-list" class="card" hidden><h2>Створені накладні</h2><div id="acts"></div><button id="more" hidden>Показати ще</button></section>
 
@@ -129,34 +157,32 @@ const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelect
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>n.toLocaleString("uk-UA",{minimumFractionDigits:2,maximumFractionDigits:2});
 const embedded=!!(window.shopify&&shopify.idToken);
-let mem=null;
-const store={get(){try{return localStorage.getItem("nakladna")||mem}catch{return mem}},set(t){mem=t;try{t?localStorage.setItem("nakladna",t):localStorage.removeItem("nakladna")}catch{}}};
 let S=null,locs=[],variants=[],lines=new Map(),actId=crypto.randomUUID(),busy=false,next=null;
 
 async function call(method,url,body){
-  const token=embedded?await shopify.idToken():store.get();
+  const token=embedded?await shopify.idToken():null;
   let r;
   try{r=await fetch("/nakladna/api"+url,{method,headers:{...(token&&{Authorization:"Bearer "+token}),...(body&&{"Content-Type":"application/json"})},body:body&&JSON.stringify(body)})}
   catch{throw new Error("Немає зв’язку із сервером. Перевірте інтернет і спробуйте ще раз.")}
   if(r.ok) return r;
   const e=await r.json().catch(()=>({}));
-  if(r.status===401&&url!=="/login"&&!embedded){store.set(null);showLogin()}
+  if(r.status===401&&url!=="/login"&&!embedded)showLogin();
   throw new Error((e.error||"Помилка сервера")+(e.detail?"\n"+e.detail:""));
 }
 const json=async(...a)=>(await call(...a)).json();
 function msg(t,ok){const m=$("#msg");m.hidden=!t;m.textContent=t||"";m.classList.toggle("ok",!!ok);if(t)m.scrollIntoView({block:"nearest"})}
 async function run(btn,fn){if(busy)return;busy=true;if(btn)btn.disabled=true;msg();try{await fn()}catch(e){msg(e.message)}finally{busy=false;if(btn)btn.disabled=false;if(btn?.id==="create")renderLines()}}
-function ask(text,yes){const d=$("#dlg");$("#dlgText").textContent=text;$("#dlgYes").textContent=yes;d.showModal();return new Promise(res=>{d.onclose=()=>res(d.returnValue==="yes");$("#dlgYes").onclick=()=>d.close("yes");$("#dlgNo").onclick=()=>d.close("no")})}
+function ask(text,yes,onYes){const d=$("#dlg");$("#dlgText").textContent=text;$("#dlgYes").textContent=yes;d.showModal();return new Promise(res=>{d.onclose=()=>res(d.returnValue==="yes");$("#dlgYes").onclick=()=>{onYes?.();d.close("yes")};$("#dlgNo").onclick=()=>d.close("no")})}
 $("#dlg").oncancel=()=>{$("#dlg").returnValue="no"};
 
+$("#out").onclick=async()=>{try{await call("POST","/logout");location.reload()}catch(e){msg(e.message)}};
 function showLogin(){$("#app").hidden=true;$("#login").hidden=false;$("#pw").focus()}
-$("#login").onsubmit=async e=>{e.preventDefault();$("#loginErr").textContent="";try{store.set((await json("POST","/login",{password:$("#pw").value})).token);$("#pw").value="";await start()}catch(x){$("#loginErr").textContent=x.message}};
+$("#login").onsubmit=async e=>{e.preventDefault();$("#loginErr").textContent="";try{await call("POST","/login",{password:$("#pw").value,remember:$("#remember").checked});$("#pw").value="";await start()}catch(x){$("#loginErr").textContent=x.message}};
 
 async function start(){
-  if(!embedded&&!store.get())return showLogin();
   $("#login").hidden=true;
   let i;try{i=await json("GET","/init")}catch(e){if($("#login").hidden){$("#app").hidden=false;msg(e.message)}return}
-  $("#app").hidden=false;
+  $("#app").hidden=false;$("#out").hidden=embedded;
   if(i.missing.length){$("nav").hidden=true;return msg("Додатку Shopify бракує дозволів: "+i.missing.join(", ")+".\nДодайте їх у налаштуваннях додатка (Admin API access scopes) і оновіть цю сторінку.")}
   S=i.settings;locs=i.locations;
   $("#loc").innerHTML=locs.map(l=>`<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
@@ -167,7 +193,7 @@ async function start(){
   await loadVariants();
 }
 function fillStores(){const v=$("#store").value;$("#store").innerHTML=(S?.stores||[]).map(s=>`<option value="${s.id}">${esc(s.name)} (−${String(s.discount).replace(".",",")}%)</option>`).join("");if((S?.stores||[]).some(s=>s.id===v))$("#store").value=v}
-function tab(t){msg();$$("nav button").forEach(b=>b.dataset.tab===t?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));for(const x of["new","list","set"])$("#tab-"+x).hidden=x!==t;if(t==="list")run(null,()=>loadActs(true))}
+function tab(t){msg();$$("nav button").forEach(b=>b.dataset.tab===t?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));for(const x of["new","list","set"])$("#tab-"+x).hidden=x!==t;bar();if(t==="list")run(null,()=>loadActs(true))}
 $$("nav button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 
 async function loadVariants(){
@@ -181,8 +207,9 @@ const stockText=v=>!v.tracked?"облік вимкнено":v.available===null?"
 function renderProducts(){
   const q=$("#q").value.trim().toLocaleLowerCase("uk").split(/\s+/),z=$("#zero").checked;
   const f=variants.filter(v=>(z||!v.tracked||v.available>0)&&q.every(w=>(v.title+" "+v.sku).toLocaleLowerCase("uk").includes(w)));
-  $("#products").innerHTML=f.map(v=>{const out=v.tracked&&!(v.available>0);return`<li><button type="button" data-id="${esc(v.id)}" ${out?"disabled":""}>${v.image?`<img src="${esc(v.image+(v.image.includes("?")?"&":"?")+"width=100")}" alt="" loading="lazy">`:'<span class="noimg"></span>'}<span class="grow">${esc(v.title)}<br><small>${v.sku?esc(v.sku)+" · ":""}${stockText(v)}${v.status==="DRAFT"?" · чернетка":""}</small></span><span class="num">${money(v.price)}</span></button></li>`}).join("")||'<li class="mute">Нічого не знайдено.</li>';
+  $("#products").innerHTML=f.map(v=>{const out=v.tracked&&!(v.available>0);return`<li><button type="button" data-id="${esc(v.id)}" ${out?"disabled":""}>${v.image?`<img src="${esc(v.image+(v.image.includes("?")?"&":"?")+"width=100")}" alt="" loading="lazy">`:'<span class="noimg"></span>'}<span class="grow">${esc(v.title)}<span class="badge" data-b="${esc(v.id)}" hidden></span><br><small>${v.sku?esc(v.sku)+" · ":""}${stockText(v)}${v.status==="DRAFT"?" · чернетка":""}</small></span><span class="num">${money(v.price)}</span></button></li>`}).join("")||'<li class="mute">Нічого не знайдено.</li>';badges();
 }
+function badges(){$$("#products [data-b]").forEach(b=>{const l=lines.get(b.dataset.b);b.hidden=!l;b.textContent=l?"у накладній: "+(l.qty||0):""})}
 $("#q").oninput=$("#zero").onchange=renderProducts;
 $("#products").onclick=e=>{const b=e.target.closest("button");if(!b||busy)return;const v=variants.find(x=>x.id===b.dataset.id),l=lines.get(v.id);
   if(!l)lines.set(v.id,{v,qty:1,price:v.price});else if(!v.tracked||l.qty<v.available)l.qty++;renderLines()};
@@ -200,9 +227,13 @@ function totals(){
     const rk=Math.round((l.price||0)*100),qty=l.qty||0;q+=qty;r+=rk*qty;n+=Math.round(rk*(100-d)/100)*qty;
     $(".sum",tr).textContent=money(rk*qty/100);$(".err",tr).textContent=e;$('[data-f=qty]',tr).classList.toggle("bad",/склад|кільк/.test(e));$('[data-f=price]',tr).classList.toggle("bad",/ціну/.test(e))}
   $("#totals").innerHTML=lines.size?`<div class="total"><span>Кількість</span><span class="num">${q} шт.</span></div><div class="total"><span>За роздрібними цінами</span><span class="num">${money(r/100)} грн</span></div><div class="total big"><span>Для магазину, −${String(d).replace(".",",")}%</span><span class="num">${money(n/100)} грн</span></div>`:"";
-  $("#create").disabled=busy||!lines.size||bad||!S;return{q,n};
+  $("#create").disabled=busy||!lines.size||bad||!S;badges();
+  bar();$("#barText").innerHTML=`<b>${q} шт.</b> на ${money(n/100)} грн`;return{q,n};
 }
+let cartSeen=false;const bar=()=>$("#bar").hidden=!lines.size||cartSeen||$("#tab-new").hidden||$("#form").hidden;
+new IntersectionObserver(e=>{cartSeen=e.at(-1).isIntersecting;bar()},{rootMargin:"0px 0px -35% 0px"}).observe($("#cart"));
 $("#store").onchange=totals;
+$("#toCart").onclick=()=>$("#cart").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});
 $("#lines").oninput=e=>{const f=e.target.dataset.f;if(!f)return;const l=lines.get(e.target.closest("tr").dataset.id),x=e.target.value.replace(/\s/g,"").replace(",",".");l[f]=x===""?0:Number(x)||0;totals()};
 $("#lines").onclick=e=>{if(e.target.matches("button.link")&&!busy){lines.delete(e.target.closest("tr").dataset.id);renderLines()}};
 
@@ -214,26 +245,45 @@ $("#create").onclick=async()=>{
     const body={id:actId,date:$("#date").value,storeId:s.id,locationId:$("#loc").value,items:[...lines].map(([variantId,l])=>({variantId,qty:l.qty,price:l.price}))};
     const a=await json("POST","/acts",body);
     lines.clear();actId=crypto.randomUUID();$("#form").hidden=true;const d=$("#done");d.hidden=false;
-    d.innerHTML=`<h2>Накладну створено</h2><p>${esc(a.store)}, ${ua(a.date)}. ${a.qty} шт. на ${money(a.netSum)} грн. Товар списано зі складу.</p>${files(a.id,true)}<div class="btns"><button id="again">Створити ще одну</button></div>`;
+    d.innerHTML=`<h2>Накладну створено</h2><p>${esc(a.store)}, ${ua(a.date)}. ${a.qty} шт. на ${money(a.netSum)} грн. Товар списано зі складу.</p>${files(a.id,true)}<div class="btns" style="margin-top:20px"><button id="again">Створити ще одну</button><button class="link" id="undo">Скасувати й повернути товар</button></div>`;
+    d.scrollIntoView({block:"nearest"});
+    $("#undo").onclick=()=>cancelAct(a,$("#undo"),()=>{d.innerHTML='<h2>Накладну скасовано</h2><p>Товар повернуто на склад.</p><div class="btns"><button id="again">Створити нову</button></div>';$("#again").onclick=()=>{d.hidden=true;$("#form").hidden=false};loadVariants()});
     $("#again").onclick=()=>{d.hidden=true;$("#form").hidden=false};loadVariants();
   });
 };
 const ua=d=>d.split("-").reverse().join(".");
-const files=(id,main)=>`<div class="btns" style="margin:0">${["xlsx","pdf","csv"].map((f,i)=>`<button data-file="${f}" data-act="${id}" class="${main&&!i?"main":""}">${f.toUpperCase()}</button>`).join("")}</div>`;
+const files=(id,main)=>`<div class="files"><p class="dl">Завантажити у форматі:</p><div class="btns" style="margin:0">${["xlsx","pdf","csv"].map((f,i)=>`<button data-file="${f}" data-act="${id}" class="${main&&!i?"main":""}">${f.toUpperCase()}</button>`).join("")}</div></div>`;
 document.addEventListener("click",e=>{const b=e.target.closest("[data-file]");if(b)run(b,async()=>{
   const r=await call("GET",`/acts/${b.dataset.act}/file/${b.dataset.file}`),n=decodeURIComponent(r.headers.get("Content-Disposition").split("''")[1]);
-  const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)})});
+  await save(await r.blob(),n)})});
+// у додатку з головного екрана iPhone звичайне завантаження відкриває файл без кнопки «назад», тому там — меню «Поділитися»
+async function save(blob,n){
+  const file=new File([blob],n,{type:blob.type.split(";")[0]});
+  if(navigator.standalone&&navigator.canShare?.({files:[file]})){
+    const share=()=>navigator.share({files:[file]}).catch(e=>{if(e.name!=="AbortError")throw e});
+    try{await share()}catch{await ask("Файл готовий: "+n,"Зберегти або надіслати",()=>share().catch(()=>msg("Не вдалося відкрити меню. Спробуйте ще раз.")))}
+    return;
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);
+}
 
+async function cancelAct(a,btn,done){
+  const list=a.items.map(i=>`• ${i.title}: ${i.qty} шт.`).join("\n");
+  if(!await ask(`Скасувати накладну для «${a.store}» від ${ua(a.date)}?\nНа склад Shopify повернеться:\n${list}`,"Скасувати й повернути товар"))return;
+  run(btn,async()=>{await json("POST",`/acts/${a.id}/cancel`);await done()});
+}
+const time=t=>new Date(t).toLocaleTimeString("uk-UA",{hour:"2-digit",minute:"2-digit"});
+const acts=new Map();
 const TAG={pending:"Не завершено",cancelling:"Повернення не завершено",cancelled:"Скасовано, товар повернуто"};
 async function loadActs(reset){
   if(reset){$("#acts").innerHTML='<p class="mute">Завантажую…</p>';next=null}
   const r=await json("GET","/acts"+(next?"?after="+encodeURIComponent(next):""));if(reset)$("#acts").innerHTML="";next=r.next;$("#more").hidden=!next;
-  $("#acts").insertAdjacentHTML("beforeend",r.acts.map(a=>`<div class="act"><div class="grow"><b>${esc(a.store)}</b>, ${ua(a.date)} ${TAG[a.status]?`<span class="tag">${TAG[a.status]}</span>`:""}<br><small>${a.items.map(i=>esc(i.title)+" × "+i.qty).join(", ")}</small></div><div class="num r">${money(a.netSum)} грн<br><small>${a.qty} шт.</small></div>${a.status==="done"?files(a.id)+`<button class="link" data-do="cancel" data-id="${a.id}">Скасувати</button>`:a.status==="cancelled"?"":`<button data-do="retry" data-id="${a.id}">Завершити</button>${a.status==="pending"?`<button class="link" data-do="del" data-id="${a.id}">Видалити</button>`:""}`}</div>`).join(""));
+  $("#acts").insertAdjacentHTML("beforeend",r.acts.map(a=>(acts.set(a.id,a),`<div class="act"><div class="grow"><b>${esc(a.store)}</b>, ${ua(a.date)} <small>створено о ${time(a.createdAt)}</small> ${TAG[a.status]?`<span class="tag">${TAG[a.status]}</span>`:""}<br><small>${a.items.map(i=>esc(i.title)+" × "+i.qty).join("<br>")}</small></div><div class="num r">${money(a.netSum)} грн<br><small>${a.qty} шт.</small></div>${a.status==="done"?files(a.id)+`<button class="link" data-do="cancel" data-id="${a.id}">Скасувати й повернути товар</button>`:a.status==="cancelled"?"":`<button data-do="retry" data-id="${a.id}">Завершити</button>${a.status==="pending"?`<button class="link" data-do="del" data-id="${a.id}">Видалити</button>`:""}`}</div>`)).join(""));
   if(!$("#acts").innerHTML)$("#acts").innerHTML='<p class="mute">Тут з’являться створені накладні.</p>';
 }
 $("#more").onclick=e=>run(e.target,()=>loadActs());
 $("#acts").onclick=async e=>{const b=e.target.closest("[data-do]");if(!b)return;const id=b.dataset.id,w=b.dataset.do;
-  if(w==="cancel"&&!await ask("Скасувати накладну і повернути весь товар із неї на склад Shopify?","Скасувати накладну"))return;
+  if(w==="cancel")return cancelAct(acts.get(id),b,async()=>{await loadActs(true);msg("Накладну скасовано, товар повернуто на склад.",true);loadVariants()});
   if(w==="del"&&!await ask("Видалити незавершену накладну? Залишки це не змінить: якщо товар уже списався, поверніть його в Shopify вручну.","Видалити"))return;
   run(b,async()=>{w==="del"?await call("DELETE","/acts/"+id):await json("POST",`/acts/${id}/${w}`);await loadActs(true);loadVariants()})};
 
@@ -245,6 +295,8 @@ $("#impFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(
 $("#setForm").onsubmit=e=>{e.preventDefault();const f=e.target;run(e.submitter,async()=>{
   S=await json("PUT","/settings",{city:f.city.value,consignor:{intro:$("[name=intro]",f).value,details:$("[name=details]",f).value},stores:$$("#stores fieldset").map(x=>({id:x.dataset.id,name:$("[name=name]",x).value,discount:$("[name=discount]",x).value.replace(",","."),intro:$("[name=intro]",x).value,details:$("[name=details]",x).value}))});
   renderSettings(S);fillStores();totals();msg("Реквізити збережено.",true)})};
+// додаток на телефоні може годинами висіти у фоні — після повернення оновлюємо залишки
+let hiddenAt=0;document.addEventListener("visibilitychange",()=>{if(document.hidden)hiddenAt=Date.now();else if(hiddenAt&&Date.now()-hiddenAt>12e4&&!busy&&S&&!$("#app").hidden)loadVariants()});
 start();
 </script>
 </body>

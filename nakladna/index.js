@@ -165,8 +165,10 @@ const hmac = (secret, data) => crypto.createHmac("sha256", secret).update(data).
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(a, b);
 const secret = () => hmac(env().TOKEN || "", `nakladna:${env().PASSWORD}`); // зміна пароля скасовує всі входи
 
-function issue() {
-  const exp = String(Date.now() + 30 * 864e5);
+const COOKIE = "nakladna";
+const REMEMBER_DAYS = 90;
+function issue(ms) {
+  const exp = String(Date.now() + ms);
   return `p.${exp}.${hmac(secret(), exp).toString("base64url")}`;
 }
 function validPasswordToken(t) {
@@ -186,9 +188,13 @@ function validShopifyToken(t) {
     return c.aud === CLIENT_ID && c.exp > now - 5 && c.nbf < now + 5 && new URL(c.dest).hostname === STORE;
   } catch { return false; }
 }
+// вхід тримаємо в HttpOnly-cookie: localStorage Safari чистить через 7 днів, а cookie від сервера живе весь термін
+const setCookie = (res, value, maxAge) =>
+  res.setHeader("Set-Cookie", `${COOKIE}=${value}; Path=/nakladna; HttpOnly; Secure; SameSite=Strict${maxAge === undefined ? "" : `; Max-Age=${maxAge}`}`);
+const readCookie = (req) => String(req.headers.cookie || "").split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) || "";
 function auth(req, res, next) {
-  const t = String(req.headers.authorization || "").replace(/^Bearer /, "");
-  if (t && (t.startsWith("p.") ? validPasswordToken(t) : validShopifyToken(t))) return next();
+  const bearer = String(req.headers.authorization || "").replace(/^Bearer /, "");
+  if (bearer ? validShopifyToken(bearer) : validPasswordToken(readCookie(req))) return next();
   res.status(401).json({ error: "Увійдіть ще раз" });
 }
 
@@ -235,6 +241,17 @@ router.get("/nakladna", (req, res) => {
   res.type("html").send(page.replace("<!--BRIDGE-->", () => (req.query.host || req.query.embedded ? bridge : "")));
 });
 
+// веб-додаток на головному екрані телефона
+router.get("/nakladna/app.webmanifest", (req, res) => {
+  res.type("application/manifest+json").send(JSON.stringify({
+    id: "/nakladna", name: "Накладні · Тобі можна", short_name: "Накладні", lang: "uk",
+    start_url: "/nakladna", scope: "/nakladna", display: "standalone",
+    background_color: "#faf8f5", theme_color: "#faf8f5",
+    icons: [192, 512].map((n) => ({ src: `/nakladna/icons/icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png", purpose: "any maskable" })),
+  }));
+});
+router.use("/nakladna/icons", express.static(path.join(DIR, "icons"), { maxAge: "7d" }));
+
 const api = express.Router();
 router.use("/nakladna/api", api);
 const wrap = (fn) => async (req, res) => {
@@ -250,15 +267,18 @@ const wrap = (fn) => async (req, res) => {
 };
 
 let fails = []; // обмеження підбору: 10 невдалих спроб на 10 хв
-api.post("/login", wrap((req) => {
+api.post("/login", wrap((req, res) => {
   const { PASSWORD } = env();
   if (!PASSWORD) throw new UserError("На сервері не задано NAKLADNA_PASSWORD", 503);
   fails = fails.filter((t) => t > Date.now() - 6e5);
   if (fails.length >= 10) throw new UserError("Забагато спроб. Зачекайте 10 хвилин.", 429);
   const h = (s) => crypto.createHash("sha256").update(String(s)).digest();
   if (!same(h(req.body?.password ?? ""), h(PASSWORD))) { fails.push(Date.now()); throw new UserError("Невірний пароль", 401); }
-  return { token: issue() };
+  // без «запам'ятати» — до закриття браузера, але не довше 12 годин
+  if (req.body?.remember) setCookie(res, issue(REMEMBER_DAYS * 864e5), REMEMBER_DAYS * 86400);
+  else setCookie(res, issue(12 * 36e5));
 }));
+api.post("/logout", wrap((req, res) => setCookie(res, "", 0)));
 
 api.use(auth);
 
@@ -293,7 +313,7 @@ api.get("/variants", wrap(async (req) => {
 
 const summary = (a) => {
   const c = calc(a);
-  return { id: a.id, status: a.status, date: a.date, store: a.store.name, qty: c.qty, netSum: c.netSum / 100, retailSum: c.retailSum / 100, items: a.items.map((i) => ({ title: i.title, qty: i.qty })) };
+  return { id: a.id, status: a.status, date: a.date, createdAt: a.createdAt, store: a.store.name, qty: c.qty, netSum: c.netSum / 100, retailSum: c.retailSum / 100, items: a.items.map((i) => ({ title: i.title, qty: i.qty })) };
 };
 
 api.get("/acts", wrap(async (req) => {
